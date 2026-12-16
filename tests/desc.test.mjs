@@ -4,7 +4,7 @@
 import "./guard.mjs"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
@@ -41,7 +41,7 @@ function setup() {
     return r.stdout
   }
   const file = join(base, "store", "board.json")
-  return { base, file, board, done: () => rmSync(base, { recursive: true, force: true }) }
+  return { base, env, file, board, done: () => rmSync(base, { recursive: true, force: true }) }
 }
 
 const plain = (lines) => lines.map((l) => l.map((s) => s.t).join("").trimEnd())
@@ -80,10 +80,99 @@ test("descLines: paragraphs wrapped, items with a hanging indent, labels as head
   assert.ok(text.includes("  inbox message into the coordinator's session") || text.some((t) => /^ {2}\S/.test(t)), "an item's next line hangs under its text")
   // The labels: their own segment in the heading style.
   const labels = lines.flat().filter((s) => s.s === "head").map((s) => s.t)
-  assert.deepEqual(labels, ["Why:", "What changes:", "Risk:", "Your answers:", "Merge:", "Not now:"])
+  assert.deepEqual(labels, ["Why:", "What changes:", "Risk:", "Your answers:"], "no label inside an item (0.20.0)")
   // Not a label: a lower-case start, a URL, more than four words.
   assert.deepEqual(descLines("see https://x.y/z: here\nthis is not: a label\nOne two three four five: no", 80).flat().filter((s) => s.s === "head"), [])
   for (const t of text) assert.ok(t.length <= 60, t)
+})
+
+// Card 862 as the user liked it (16 Dec): a sentence, headings with brackets over lists, Suggested.
+const CARD_862 = `AWS is ending support for the software versions 9 of SFC's AWS functions run on. I checked which ones still run.
+
+Still running (keep, move to a supported version):
+- sfc-get-ic2-device-list: fetches the InControl device list every 5 minutes
+
+Not running any more (safe to switch off):
+- route53: last ran 21 Oct
+- RA-COMMAND: last ran 28 May
+- MANGA: last ran 4 Mar
+
+None of the 9 is used by the SFC Manager code.
+
+Suggested: update the 2 that still run; switch the other 7 off first (can be switched back on), delete them after a few weeks.`
+
+const heads = (desc, width = 80) => descLines(desc, width).flat().filter((s) => s.s === "head").map((s) => s.t)
+
+test("descLines: a line that ends in ':' right above a list is its heading, whatever its words; nothing in an item or a step is bold", () => {
+  assert.deepEqual(heads(CARD_862), ["Still running (keep, move to a supported version):", "Not running any more (safe to switch off):", "Suggested:"])
+  // A heading that wraps is bold on each of its lines.
+  assert.deepEqual(heads("Still running (keep, move to a supported version):\n- a", 30), ["Still running (keep, move to a", "supported version):"])
+  // Above numbered steps too, whose own labels stay plain.
+  assert.deepEqual(heads("what to do (in this order):\n1. Merge: the fix\n2. Deploy: the site"), ["what to do (in this order):"])
+  // Not a heading: a blank line before the list, or text after the colon.
+  assert.deepEqual(heads("still running (keep):\n\n- a"), [])
+  assert.deepEqual(heads("still running (keep): two\n- a"), [])
+})
+
+test("descLines: wrapped text hangs under the text after a short label, else starts where the line does", () => {
+  const text = "the account team tops up by hand, since the provider has no automatic top-up for this pool."
+  const second = (label, width) => plain(descLines(`${label} ${text}`, width))[1]
+  assert.match(second("Suggested:", 70), /^ {11}\S/)
+  // A long label on a wide pane left a wide empty column (card 574's "Failures say what happened:").
+  assert.match(second("Failures say what happened:", 90), /^\S/)
+  // A short label on a narrow pane, over a third of its width.
+  assert.match(second("Suggested:", 30), /^\S/)
+})
+
+test("add, edit, move and job-start print what lint says of the --desc they write, and write the card; without --desc, or on a Done card, nothing", () => {
+  const s = setup()
+  const run = (...args) => {
+    const r = spawnSync(process.execPath, [BOARD, ...args], { cwd: s.base, env: s.env, encoding: "utf8" })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stderr
+  }
+  const card = (id) => readBoard(s.file).items.find((i) => i.id === id)
+  const label = /board: card \d+: the description says "What happened:", a label where its first sentence should be: start with one or two plain sentences, .* \(a warning: written as it is\)/
+  const long = /board: card \d+: the description says "Evidence \(read-only[^"]*…", a line over three lines long: split it into a plain heading that ends in ":", then one fact per "- " item \(a warning/
+  const bad = `What happened: 9 functions are on ended versions.\nEvidence (read-only, 16 Dec): ${"one more function that nobody has called for months, ".repeat(5)}and that is all.`
+  const both = (err) => {
+    assert.match(err, label)
+    assert.match(err, long)
+    assert.equal(err.match(/a warning/g).length, 2, err)
+  }
+  try {
+    both(run("add", "todo", "Old functions: retire", "--desc", bad))
+    assert.equal(card(1).desc, bad, "written as it is")
+    assert.equal(run("edit", "1", "--title", "Old functions: update or retire"), "", "no --desc: nothing said")
+    assert.equal(run("edit", "1", "--desc", CARD_862), "", "the good shape: nothing said")
+    both(run("edit", "1", "--desc", bad))
+    both(run("move", "1", "doing", "--desc", bad))
+    both(run("move", "1", "waiting", "--desc", `${bad}\nNow: checked.`, "--ask", "Retire the old functions?", "--option", "Retire them", "--option", "Leave them", "--suggest", "Retire them"))
+    assert.equal(card(1).column, "waiting")
+    both(run("job-start", "old-functions", "--title", "Old functions: check", "--desc", bad))
+    both(run("job-start", "old-functions-check", "--id", "2", "--round", "check", "--report", join(s.base, "r.json"), "--desc", bad))
+    // A move to another column than Waiting isn't refused for its words: it says so.
+    assert.match(run("move", "1", "todo", "--desc", "The fix is in PR #12."), /the description says "PR #12"[^\n]*\(a warning: written as it is\)/)
+    assert.equal(run("move", "1", "done", "--desc", bad), "", "lint leaves Done cards alone")
+    // The board's own "Earlier: …" line, kept when it is all there is, is nobody's first sentence.
+    assert.equal(run("add", "todo", "Docs: tidy", "--desc", "Earlier: waiting for the review."), "")
+  } finally {
+    s.done()
+  }
+})
+
+test("the details: a note written as an object shows its text, else its plain values; nested ones stay (not text); a secret stays hidden", () => {
+  const s = setup()
+  try {
+    const report = join(s.base, "report.json")
+    const notes = [{ text: "The cache was cleared.", by: "me" }, { host: "w4", cards_seen: 3, files: ["a.md", "b.md"], deep: { x: 1 } }, { deep: { x: 1 } }, [["no"]], { password: "Xk29vQmz81LpRt" }]
+    writeFileSync(report, JSON.stringify({ status: "done", summary: "All good.", notes }))
+    s.board("job-start", "docs", "--title", "Docs: tidy", "--report", report)
+    const text = plain(detailLines(readBoard(s.file).items[0], 100).lines)
+    assert.deepEqual(text.filter((t) => t.startsWith("  • ")), ["  • The cache was cleared.", "  • host: w4; cards seen: 3; files: a.md, b.md", "  • (not text)", "  • (not text)", "  • (hidden: looked like a secret)"])
+  } finally {
+    s.done()
+  }
 })
 
 test("add and edit: real newlines and \\n stay; the details panel shows the parts", () => {

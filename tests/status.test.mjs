@@ -299,7 +299,7 @@ test("lint: a card that points to a file in a temporary folder warns (exit 0), i
   const kept = join(realpathSync("/tmp"), `board-lint-${process.pid}.md`)
   try {
     writeFileSync(kept, "x")
-    t.ok("2026-10-30T10:00:00Z", "add", "todo", "Login fix: build", "--desc", "Brief: /tmp/claude-0/x/scratchpad/login-brief.md (the plan).\nNotes: ~/notes/tmp/a.md and ./tmp/b.md are fine.")
+    t.ok("2026-10-30T10:00:00Z", "add", "todo", "Login fix: build", "--desc", "The plan is /tmp/claude-0/x/scratchpad/login-brief.md for now.\nNotes: ~/notes/tmp/a.md and ./tmp/b.md are fine.")
     t.ok("2026-10-30T10:00:00Z", "add", "todo", "Export to CSV", "--desc", `The plan is in ${kept}.`)
     t.ok("2026-10-30T10:00:00Z", "now", "2", "report at /private/tmp/job/report.json")
     const r = t.run("2026-10-30T10:01:00Z", "lint")
