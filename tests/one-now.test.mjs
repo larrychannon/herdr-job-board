@@ -284,9 +284,9 @@ test("descLines: numbered steps, '-> ' lines and the text after a 'Label:' hang 
   assert.match(text[i + 1], /^ {6}\S/, text.join("\n"))
   // The label is still a heading.
   assert.ok(descLines(desc, 40).flat().some((s) => s.s === "head" && s.t === "Open:"))
-  // A label wider than a third of the width hangs by two cells only.
+  // Under a long label the next lines start where the line does (0.20.0).
   const narrow = plain(descLines("What it changes: the account team tops up by hand from now on.", 30))
-  assert.match(narrow[1], /^ {2}\S/, narrow.join("\n"))
+  assert.match(narrow[1], /^\S/, narrow.join("\n"))
   // Not steps: a year or a number with a decimal point at a line's start.
   const year = plain(descLines("2026. was a long year for the account team and its pools.", 30))
   assert.match(year[1], /^\S/, year.join("\n"))

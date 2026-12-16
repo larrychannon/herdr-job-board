@@ -84,6 +84,18 @@ press of a merge button runs the work itself.
   `restart` says how many on stderr. Three board installs in a week left the board pane gone
   while the install step said "ok", because `restart` always ended with success. Panes left
   alone on purpose (no board file, something else runs there) still exit 0.
+- **Dense text is said when it is written**: `add`, `edit`, `move` and `job-start` print what
+  `lint` would say about the `--desc` they write; the card is still written. New warning: the
+  first line starts with a label instead of a sentence. The long-line advice now says a plain
+  heading, then one fact per item. Only `lint` printed these before, and nobody ran it: 33 of 38
+  open cards had one. The agent guide gives one shape for a description.
+- **Bold on headings, not on some items**: a line that ends in ":" directly above a list is bold
+  whatever its words (`Still running (keep):`); a label inside a list item or a numbered step no
+  longer is.
+- **Long labels don't push their text right**: wrapped text hangs under the text after a label
+  only when the label is short (12 cells at most), else it starts where the line does.
+- **Notes written as objects** show their values (`host: w4; cards: 3`), not "(not text)"; so do
+  findings and checks.
 
 ## 0.19.0 · unreleased
 

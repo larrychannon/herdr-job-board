@@ -349,7 +349,8 @@ job's tab, `Esc` closes it (`Enter` too on a card with no More… and no chosen 
 text is written by agents: it is cleaned like card text (no control or invisible characters,
 cut to a fixed length) and only ever shown, links follow the same strict rule as everywhere (the
 visible text is the URL), and a field that isn't text, a number or true/false shows as
-"(not text)". Labels made from the report's `ids` names keep only letters and digits. The report
+"(not text)"; a note, finding or check written as an object shows its text field, else its plain
+values (`host: w4; cards: 3`). Labels made from the report's `ids` names keep only letters and digits. The report
 is read again only when the file changes.
 
 ### Links and copying
@@ -741,7 +742,7 @@ and the flags it takes.
 | `edit <ref> [--title T] [--desc D] [--ask A] [--job slug] [--option L]… [--suggest L] [--clear-options] [--parent ID \| --no-parent]` | Change a card. New `--option`s replace the old ones. A new `--ask` (edit or move) needs `--desc` with a `Now:` line in the same call, or a current status line (see Writing cards). A `Now:` line in `--desc` (add, edit, move, job-start) becomes the card's status line and leaves the description: a card shows one Now. `--parent` sets or changes the card it is made for (one; never itself or a card under it: exit 2), `--no-parent` removes it (the old parent is not marked ready: nothing was finished). |
 | `answered <ref> "<the user's words>"` | The user answered a Waiting card in the chat (0.19.0): it goes to Doing as after a press, with `your answer "<words>": being carried out`, the words kept on the card (`get` shows them; 300 characters at most). Nothing is sent. Not for workers; exit 2 for a card not in Waiting. |
 | `not-run <ref> --type "<words>" \| --run "<command>" [--label L]` | A press its coordinator couldn't carry out (see Answer buttons): the card goes to Waiting, asking and saying in its status line what to type or run; the pressed button (`--label`, else the one sent) is gone. |
-| `lint [--project P]` | Every open card whose words fail the check (see Writing cards), each problem with its fix. It also warns (0.17.0) on a description that still has a `Now:` line next to the card's status line, on a plain description line over about three lines (60 columns each), and (0.19.0) on a file in a temporary folder (`/tmp`, `/private/tmp`, `/var/folders`) in the title, description, question, status line or result: a restart deletes it, so the card would point nowhere (it says when the file is gone already); and on a result's line of prose over about three lines (never its numbers or code lines). Read-only; exit 1 when a card must be fixed, 0 when only warnings are left. |
+| `lint [--project P]` | Every open card whose words fail the check (see Writing cards), each problem with its fix. It also warns (0.17.0) on a description that still has a `Now:` line next to the card's status line, on a plain description line over about three lines (60 columns each), (0.20.0) on a description whose first line starts with a label instead of a sentence, and (0.19.0) on a file in a temporary folder (`/tmp`, `/private/tmp`, `/var/folders`) in the title, description, question, status line or result: a restart deletes it, so the card would point nowhere (it says when the file is gone already); and on a result's line of prose over about three lines (never its numbers or code lines). Read-only; exit 1 when a card must be fixed, 0 when only warnings are left. |
 | `find <words…> [--project P]` | Which card holds these words (0.19.0): every project's cards (or P's), Done and archived ones too, in the title, description, result, question, status line, job, project (tag or name) and the job report's summary, needs and notes. Any case, each word at the start of a word (`node` finds `nodes`, not `anode`). Most words first, then the newest; at most 20 (then `+N more`). Each: `#511 (500-check) · done Tue 16:00 · sfc · for #500 … · <title>  [3 of 3 words]` and the line that matches (`description: …`; text that looks like a secret hidden). Read-only; exit 1 when no card matches. |
 | | `add`, `edit`, `move … waiting` and `job-start` check the card they leave and write nothing when it fails; `--allow-wording` writes it anyway (see Writing cards). |
 | `done <ref>` | Same as `move <ref> done`. Done on a parent with open cards is allowed, with a warning: they keep their link, and the parent shows where the most urgent of them is (To do while real work is left) until only follow-ups are left under it (0.20.0). |
@@ -1213,20 +1214,31 @@ The user reads a card with no other context: not the chat, not the job's instruc
   answers:`; up to four words, then a colon) are kept and shown so in the card details and in
   `ls`. Pass real newlines in `--desc`, or `\n`. When a line wraps (0.17.0), its next lines
   hang under its text: a `- ` item's, a numbered step's (`1. `, `1) `), a `-> ` line's, and
-  the text after a leading label (by two cells when the label is wider than a third of the
-  line); the status line hangs under the text after its `Now:` too. Write sections as `Label:` lines with `- ` items under them, no headings of your own
-  inside a section, and each button's meaning in an `Each answer:` list; where things stand
-  goes in the status line, not the description. `lint` warns on a plain line over about three
-  lines.
+  the text after a short leading label (12 cells at most, `Suggested:` say; under a longer one
+  they start where the line does); the status line hangs under the text after its `Now:` too.
+  Bold (0.20.0): a line's leading label, and a whole line that ends in `:` directly above a list,
+  its heading, whatever its words (`Still running (keep):`); never a label inside an item or step.
+
+  The shape: one or two plain sentences first, no label in front; then groups, each a plain
+  heading that ends in `:` with `- ` items under it, one fact each, a blank line between groups;
+  one line of scope (what is not affected, or not checked); `Suggested:` last, with the reason.
+  Where things stand goes in the status line, not the description; an `Each answer:` list only
+  when a button's effect isn't clear from its label. `add`, `edit`, `move` and `job-start` print
+  what `lint` would say about the `--desc` they write (0.20.0): a first line that starts with a
+  label, a plain line over about three lines, a file in a temporary folder. The card is still
+  written.
 
   ```
-  What: a second provider as an active node; no automatic top-up.
-  Flow:
-  - Before go-live: credit and the traffic pool are bought; live only after both are confirmed.
-  - Warn (credit or pool low): ask for a top-up within five working days.
-  Each answer:
-  - Flow is right: I write it up as the runbook.
-  - Change the flow: tell me what to change.
+  The second provider has no automatic top-up, so a node there stops when its credit runs out.
+  This is how the account team would top it up by hand.
+
+  How it would work:
+  - credit and the traffic pool are bought before the node goes live
+  - when either runs low, the team is asked for a top-up within five working days
+
+  Not affected: the nodes at the first provider.
+
+  Suggested: keep this flow, since top-ups are needed only a few times a year.
   ```
 - **ask** (Waiting): exactly what the user should do.
 - **result** (0.19.0): the answer, the draft or the figures the user asked for, on the card

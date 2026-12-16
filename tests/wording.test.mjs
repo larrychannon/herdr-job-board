@@ -305,7 +305,8 @@ test("Each answer: a list naming buttons the card no longer has: edit refused na
     assert.equal(r.status, 0, r.stdout + r.stderr)
     assert.match(r.stdout, /^ {2}warn the description says "Keep it open", its "Each answer:" list names a button the card doesn't have/m)
     assert.match(r.stdout, /^ {2}warn the button "Wait until Monday": it has no line/m)
-    assert.match(r.stdout, /0 of 2 open cards fail the wording check \(1 more with a warning only\)/)
+    // Both descriptions start with a label, so the card with no buttons warns too (0.20.0).
+    assert.match(r.stdout, /0 of 2 open cards fail the wording check \(2 more with a warning only\)/)
     assert.equal(s.hash(), hash, "lint writes nothing")
     // --allow-wording lets it through, as for any other problem.
     s.ok("edit", "1", "--title", "Typed press idea: drop or wait", "--allow-wording")

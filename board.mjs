@@ -56,9 +56,11 @@
 //                           another press in flight keeps its record. Not for workers
 //   lint [--project P]      every open card whose words fail the check, with each fix (read-only;
 //                           exit 1 when one must be fixed); it also warns on a description that
-//                           still has a Now line next to a status line, on a plain line over
-//                           about three lines, and on a file in a temporary folder (/tmp,
-//                           /private/tmp, /var/folders: a restart deletes it)
+//                           still has a Now line next to a status line, on one whose first line
+//                           starts with a label, on a plain line over about three lines, and on a
+//                           file in a temporary folder (/tmp, /private/tmp, /var/folders: a restart
+//                           deletes it). add, edit, move and job-start print the same warnings for
+//                           the --desc they write
 //   find <words…> [--project P]
 //                           every card with these words (any case, at a word's start), of every
 //                           project (or P's), Done and archived ones too: in its title,
@@ -1810,6 +1812,24 @@ function checkWording(item, opts, warn, { title = true } = {}) {
 }
 
 /**
+ * What lint would say about the description a command just wrote (0.20.0): said to `warn`, never
+ * refused. Nothing without --desc, nor on a Done card (lint skips those). `words`: its wording
+ * too, where checkWording didn't run (a move to another column than Waiting).
+ */
+function warnDesc(item, opts, warn, { words = false } = {}) {
+  if (opts.desc === undefined || item.column === "done") return
+  const allowed = allowedOf(item)
+  // A Now line splitNow left in the description with a reason: that warning is out already.
+  const told = Boolean(splitNow(opts.desc).why)
+  const problems = [
+    ...(words ? cardWording(item).filter((p) => !allowed.has(wordingLine(p))) : []),
+    ...descWarnings(item).filter((p) => !(told && p.text.startsWith("Now: "))),
+    ...tmpPathWarnings(item),
+  ]
+  for (const p of problems) if (p.field === "description") warn(`board: card ${item.id}: ${wordingLine(p)} (a warning: written as it is)`)
+}
+
+/**
  * What job-report tells the coordinator when a report's text looked like a secret (0.18.0): which
  * fields were hidden from the card and the notes, never the text.
  */
@@ -2862,6 +2882,20 @@ const firstText = (o, fields) => fields.map((k) => o[k]).find((v) => typeof v ==
 /** One entry of a report's list as text: text, a number or true/false as it is, an object by its text field, else "(not text)". */
 const itemText = (n) => (isRecord(n) ? (firstText(n, TEXT_FIELDS) ?? "(not text)") : asText(n))
 
+/**
+ * One entry of a report's notes, findings or checks as text (0.20.0): as itemText, and an object
+ * with no text field by its values ("host: w4; cards: 3"; a list in it only when it holds plain
+ * values), never deeper. Not for needs_user: its text is part of the key that says a report was
+ * applied, so other words for an old one would apply it again.
+ */
+function entryText(n) {
+  if (!isRecord(n) || firstText(n, TEXT_FIELDS)) return itemText(n)
+  const flat = (v) => (Array.isArray(v) ? (v.some((x) => x !== null && typeof x === "object") ? "" : v.map(asText).filter(Boolean).join(", ")) : isRecord(v) ? "" : asText(v))
+  const said = Object.entries(n).map(([k, v]) => [clean(k).replace(/_/g, " "), clean(flat(v))])
+  // A key and its value together can read as a secret where the value alone didn't.
+  return hideSecret(said.filter(([, v]) => v).map(([k, v]) => (k ? `${k}: ${v}` : v)).join("; ")) || "(not text)"
+}
+
 /** needs_user from a report, as a list of plain lines. */
 function needsList(needs) {
   const list = Array.isArray(needs) ? needs : needs ? [needs] : []
@@ -3767,15 +3801,6 @@ export function descPreview(desc) {
   return { text: first.join(" "), more: first.length < lines.filter(Boolean).length }
 }
 
-/** `text`'s lines of `width` cells with its leading label (DESC_LABEL) in `head` style. */
-function labelled(text, width, urls, style = "") {
-  const label = DESC_LABEL.exec(text)?.[1] || ""
-  return wrap(text, width, Infinity).map((t, i) => {
-    if (i || !label || !t.startsWith(label)) return linkify(t, style, urls)
-    return [{ t: label, s: "head" }, ...linkify(t.slice(label.length), style, urls)]
-  })
-}
-
 // A line that is a numbered step ("1. ", "12) ") or an arrow ("-> ", "→ ") (0.17.0): its wrapped
 // lines hang under its text, as a list item's do. Two digits at most: "2026." starts no step.
 const DESC_STEP = /^(\d{1,2}[.)]|->|→)\s+/
@@ -3789,38 +3814,49 @@ function wrapHang(text, first, rest) {
   return [line, ...wrap(words.slice(line.length).trimStart(), rest, Infinity)]
 }
 
+// A label of at most this many cells ("Suggested: " is 11) has its wrapped text hang under the
+// text after it; under a longer one that would leave a wide empty column at the left.
+const LABEL_HANG = 12
+
 /**
  * A plain line of a description as lines of segments: its leading label (DESC_LABEL) in `head`
- * style, and when it wraps (0.17.0), the lines after the first hang under the text after the
- * label, or by two cells when the label takes more than a third of the width.
+ * style, or all of it when it is a list's `heading`. When it wraps, the lines after the first
+ * hang under the text after a short label (LABEL_HANG, and a third of the width at most), else
+ * they start where the line does.
  */
-function labelLine(text, width, urls) {
+function labelLine(text, width, urls, heading = false) {
   const label = DESC_LABEL.exec(text)?.[1] || ""
-  if (!label || !text.slice(label.length).trim()) return labelled(text, width, urls)
-  const hang = textWidth(label) + 1 > width / 3 ? 2 : textWidth(label) + 1
+  if (heading || (label && text === label)) return wrap(text, width, Infinity).map((t) => linkify(t, "head", urls))
+  const hang = label && textWidth(label) + 1 <= Math.min(LABEL_HANG, width / 3) ? textWidth(label) + 1 : 0
   return wrapHang(text, width, Math.max(2, width - hang)).map((t, i) => {
-    if (i) return [{ t: " ".repeat(hang) }, ...linkify(t, "", urls)]
-    if (!t.startsWith(label)) return linkify(t, "", urls)
+    if (i) return [...(hang ? [{ t: " ".repeat(hang) }] : []), ...linkify(t, "", urls)]
+    if (!label || !t.startsWith(label)) return linkify(t, "", urls)
     return [{ t: label, s: "head" }, ...linkify(t.slice(label.length), "", urls)]
   })
 }
 
 /**
  * A description in full, as lines of segments of at most `width` cells (no indent): paragraph
- * lines wrapped, list items from a dim "• " with a hanging indent, a gap as an empty line,
- * labels in `head` style. Numbered steps, "-> " lines and the text after a label hang under
- * their text too (0.17.0).
+ * lines wrapped, list items from a dim "• " with a hanging indent, a gap as an empty line.
+ * Numbered steps and "-> " lines hang under their text too (0.17.0). In `head` style: a line's
+ * leading label, and a whole line that ends in ":" directly above a list or steps, its heading
+ * whatever its words. Nothing in an item or a step is (0.20.0): bold on some items and not on
+ * others said nothing.
  */
 export function descLines(desc, width, urls = new Set()) {
   const out = []
-  for (const part of descParts(desc)) {
+  const parts = descParts(desc)
+  const listed = (part) => part?.kind === "item" || (part?.kind === "line" && DESC_STEP.test(part.text))
+  // An item's or a step's text after its mark, its next lines under its text.
+  const hung = (mark, text, style) => {
+    const hang = textWidth(mark)
+    wrap(text, Math.max(2, width - hang), Infinity).forEach((t, i) => out.push([{ t: i ? " ".repeat(hang) : mark, ...style }, ...linkify(t, "", urls)]))
+  }
+  for (const [i, part] of parts.entries()) {
     if (part.kind === "gap") out.push([])
-    else if (part.kind === "item") labelled(part.text, Math.max(2, width - 2), urls).forEach((segs, i) => out.push([{ t: i ? "  " : "• ", s: "dim" }, ...segs]))
-    else if (DESC_STEP.test(part.text)) {
-      const mark = `${DESC_STEP.exec(part.text)[1]} `
-      const hang = textWidth(mark)
-      labelled(part.text.replace(DESC_STEP, ""), Math.max(2, width - hang), urls).forEach((segs, i) => out.push([{ t: i ? " ".repeat(hang) : mark }, ...segs]))
-    } else out.push(...labelLine(part.text, width, urls))
+    else if (part.kind === "item") hung("• ", part.text, { s: "dim" })
+    else if (listed(part)) hung(`${DESC_STEP.exec(part.text)[1]} `, part.text.replace(DESC_STEP, ""), {})
+    else out.push(...labelLine(part.text, width, urls, part.text.endsWith(":") && listed(parts[i + 1])))
   }
   return out
 }
@@ -3897,7 +3933,7 @@ export function resultWarnings(item) {
   for (const line of cleanResult(item.result).split("\n")) {
     if (!line || CODE_LINE.test(line) || DESC_ITEM.test(line) || DESC_STEP.test(line)) continue
     if (wrap(line, LINT_WIDTH, Infinity).length <= LINT_LINES) continue
-    out.push({ field: "result", text: `${[...line].slice(0, 40).join("").trimEnd()}…`, why: `a line over ${LINT_LINES === 3 ? "three" : LINT_LINES} lines long`, fix: 'split it into a "Label:" line and "- " items, one point each', level: "warn" })
+    out.push({ field: "result", text: `${[...line].slice(0, 40).join("").trimEnd()}…`, why: `a line over ${LINT_LINES === 3 ? "three" : LINT_LINES} lines long`, fix: 'split it into a plain heading that ends in ":", then one fact per "- " item', level: "warn" })
   }
   return out
 }
@@ -3910,7 +3946,9 @@ const LINT_LINES = 3
 /**
  * What lint warns about a card's description beyond its words (0.17.0): a Now line still in it
  * next to the card's status line (a card from before: two Nows, which may disagree), and a plain
- * line over about three wrapped lines. Warnings only, never refused: add and edit don't print them.
+ * line over about three wrapped lines; and (0.20.0) a first line that starts with a label where a
+ * sentence should say what the card is. Warnings only, never refused: lint lists them, and add,
+ * edit, move and job-start print them for the description they write (warnDesc).
  */
 export function descWarnings(item) {
   const out = []
@@ -3918,10 +3956,16 @@ export function descWarnings(item) {
   if (line && clean(item.now?.text)) {
     out.push({ field: "description", text: `Now: ${line}`, why: "a second Now next to its status line", fix: `give the description again without it, or with the Now line that is true (it becomes the status line): board.mjs edit ${item.id} --desc "…"`, level: "warn" })
   }
-  for (const part of descParts(item.desc)) {
+  // A Now line is the status line's business (above), an "Earlier: …" one the board's own.
+  const parts = descParts(item.desc)
+  const first = parts[0]?.kind === "line" && !NOW_AT.test(parts[0].text) ? DESC_LABEL.exec(parts[0].text)?.[1] : ""
+  if (first && first !== "Earlier:") {
+    out.push({ field: "description", text: first, why: "a label where its first sentence should be", fix: "start with one or two plain sentences, no label in front: what this is and why it matters", level: "warn" })
+  }
+  for (const part of parts) {
     if (part.kind !== "line" || DESC_STEP.test(part.text) || NOW_AT.test(part.text)) continue
     if (wrap(part.text, LINT_WIDTH, Infinity).length <= LINT_LINES) continue
-    out.push({ field: "description", text: `${[...part.text].slice(0, 40).join("").trimEnd()}…`, why: `a line over ${LINT_LINES === 3 ? "three" : LINT_LINES} lines long`, fix: 'split it into a "Label:" line and "- " items, one point each', level: "warn" })
+    out.push({ field: "description", text: `${[...part.text].slice(0, 40).join("").trimEnd()}…`, why: `a line over ${LINT_LINES === 3 ? "three" : LINT_LINES} lines long`, fix: 'split it into a plain heading that ends in ":", then one fact per "- " item', level: "warn" })
   }
   return out
 }
@@ -4545,7 +4589,7 @@ export function firstSentences(text, max = 300) {
 
 /** A report's list (verified, skipped, findings) as lines of text, cut to fixed lengths. */
 const listOf = (value, max = 50) =>
-  (Array.isArray(value) ? value.slice(0, max) : value == null || value === "" ? [] : [value]).map((v) => capText(itemText(v), 600)).filter(Boolean)
+  (Array.isArray(value) ? value.slice(0, max) : value == null || value === "" ? [] : [value]).map((v) => capText(entryText(v), 600)).filter(Boolean)
 const countOf = (value) => (Array.isArray(value) ? value.length : listOf(value).length)
 
 // Pull or merge requests, issues and commits by the shape of their path, on any host:
@@ -4629,7 +4673,7 @@ export function reportFacts(path) {
     // FYIs (0.12.0): shown, never copied to the ask (reportOutcome reads needs_user only).
     const notes = (Array.isArray(r.notes) ? r.notes : r.notes ? [r.notes] : [])
       .slice(0, 20)
-      .map((n) => capText(itemText(n), 600))
+      .map((n) => capText(entryText(n), 600))
       .filter(Boolean)
     facts = {
       status: capText(r.status, 40).toLowerCase(),
@@ -8521,9 +8565,16 @@ Writing cards
   "Earlier: …"), so a new question then needs a "Now:" line again. Keep it to where things stand, under 200 characters: a longer
   one, a second one or a Done card's stays in the description, whole. A command the user must run (a line starting "! ", or a code line) goes on the
   card in that same edit (--desc or --ask), never only in the chat.
-- A description reads best as "Label:" lines with "- " items under them (numbered steps and
-  "-> " lines hang under their text too); no headings of your own inside a section, and each
-  button's meaning in an "Each answer:" list. lint warns on a line over about three lines.
+- A description has one shape (0.20.0):
+  1. One or two plain sentences first: what this is and why it matters. No label in front.
+  2. Groups: a plain heading that ends in ":", then "- " items right under it, one fact each; a
+     blank line between groups.
+  3. One line of scope: what is not affected, or not checked.
+  4. "Suggested:" last: what you would do, and the reason.
+  Where it stands goes in the Now line only. An "Each answer:" list only when a button's effect
+  isn't clear from its label. add, edit, move and job-start print a warning (the card is still
+  written) when the first line starts with a label or a line runs over about three lines, as
+  lint does for every open card: rewrite the text then.
 - Before you ask the user something, add or update a Waiting card (the Stop hook checks: your
   reply, and this turn's Telegram replies).
 - Order: each section is in the user's order, new cards and cards that change section on top
@@ -9582,8 +9633,8 @@ function reportLinesFor(path, cache) {
     if (statSync(path).size <= FIND_REPORT_MAX) {
       const report = readJson(path)
       if (isRecord(report)) {
-        // Needs and notes read as the card reads them: an entry by its first text field.
-        const texts = [report.summary, ...needsList(report.needs_user), ...[].concat(report.notes ?? []).map(itemText)]
+        // Needs and notes read as the card reads them (itemText, entryText).
+        const texts = [report.summary, ...needsList(report.needs_user), ...[].concat(report.notes ?? []).map(entryText)]
         lines = texts.filter((t) => typeof t === "string" && t !== "(not text)").flatMap((t) => t.split("\n")).map(clean).filter(Boolean)
       }
     }
@@ -9840,6 +9891,7 @@ export function main(argv = process.argv.slice(2), env = process.env, io = {}) {
           warnings = []
           const it = addItem(s, column, rest[1], opts, now, who(s), (w) => warnings.push(w))
           checkWording(it, opts, (w) => warnings.push(w))
+          warnDesc(it, opts, (w) => warnings.push(w))
           link = parentNote(s, it)
           return it
         })
@@ -9867,6 +9919,7 @@ export function main(argv = process.argv.slice(2), env = process.env, io = {}) {
           const edited = [opts.ask, opts.desc, opts.option, opts.suggest, opts.action].some((v) => v !== undefined) ? editItem(s, it, opts, now, (w) => warnings.push(w)) : it
           // A card going to Waiting is a question to the user: its words are checked.
           if (column === "waiting") checkWording(edited, opts, (w) => warnings.push(w), { title: false })
+          warnDesc(edited, opts, (w) => warnings.push(w), { words: column !== "waiting" })
           shownNow = open.length ? shownColumn(s, edited) : ""
           return edited
         })
@@ -9893,6 +9946,7 @@ export function main(argv = process.argv.slice(2), env = process.env, io = {}) {
           const it = editItem(s, target, opts, now, (w) => warnings.push(w))
           // The whole card as it is left, not only what this edit wrote: a card is fixed when it is touched.
           if (it.column !== "done") checkWording(it, opts, (w) => warnings.push(w), { title: opts.title !== undefined })
+          warnDesc(it, opts, (w) => warnings.push(w))
           link = opts.parent !== undefined ? parentNote(s, it) : opts["no-parent"] ? " · no parent now" : ""
           return it
         })
@@ -10129,7 +10183,11 @@ export function main(argv = process.argv.slice(2), env = process.env, io = {}) {
         let warnings = []
         let asking = null
         // A new card's title is set here (the slug without --title: refused); an old card's only with --title.
-        const checked = (it, title = true) => (checkWording(it, opts, (w) => warnings.push(w), { title }), it)
+        const checked = (it, title = true) => {
+          checkWording(it, opts, (w) => warnings.push(w), { title })
+          warnDesc(it, opts, (w) => warnings.push(w))
+          return it
+        }
         const start = (s) => {
           // The job's open card: To do or Doing, else a Waiting one that asks nothing (0.12.0: a
           // new round of a job goes on that card, not on a new one titled with the slug). A
