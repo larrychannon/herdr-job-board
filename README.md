@@ -727,6 +727,62 @@ first, asks `herdr config check` (a file Herdr can't read is put back as it was)
 nothing; `--no-key` and `--no-sidebar` skip a part. A second run says `ok` for both and writes
 nothing.
 
+## The panel in the Herdr App
+
+The [Herdr App](https://herdr.dev) can show the board as a panel of its own, drawn with the App's
+colours and controls instead of terminal text: what waits on you first, with its buttons, then
+Doing, Queue, To do, and what was done today (folded). The board stays on the machine where the
+jobs run; the App can be on another computer. The terminal board is unchanged and works beside it.
+
+Install it, or update it, on the computer with the App:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/larrychannon/herdr-job-board/main/app/install.sh | sh
+```
+
+The machine with the board needs this plugin with the `panel` command (`board.mjs contract` lists
+it). Then, in the App, open a space on that machine and choose **Job board** in Search or run. The
+panel opens at the right of the current pane and shows the board of its space's machine.
+
+What you can do in it:
+
+- **Press a button.** It goes the same way as a press on the terminal board and leaves the same
+  record. A double-click sends once. A button that merges, deploys, installs or releases turns red
+  and asks for a second click, naming the card. Where the terminal board asks you to press again
+  (no coordinator of that project runs, say), so does the panel.
+- **Other…** shows the coordinator's chat, to answer in words; **Go to its tab** shows a job's
+  terminal. Both need that terminal to be open in the App.
+- **Open a card** (click its title) for its full text, result and links. Links open in the browser
+  or are copied. A To do card can be put in the Queue there, and taken back.
+
+Editing cards stays with the terminal board and the coordinator.
+
+**When the connection drops**, or nothing has confirmed the board for 15 s, the panel says so, shows
+how old the board on screen is, greys it and takes no presses until it is back, a few seconds after
+the machine is. A press cut off on its way is reported as "may not have arrived"; pressing the same
+button again never sends it twice.
+
+**The count** of cards waiting on you is on the App's Dock icon (macOS). It is taken off while the
+count isn't known.
+
+**Updates.** The panel shows a line with the command above when the board's machine has a newer
+panel, or when the two no longer understand each other. It never updates itself. To remove it,
+close the panel and delete `~/.config/herdr-app/mods/job-board`.
+
+How it works: `app/job-board/main.js` draws and `model.js` decides; both only call `board.mjs
+panel …` on the board's machine (`panel.mjs`) through the App's own connection. `panel snapshot
+--since <mark> --wait 10` answers when something changes, else after 10 s with a line of about
+100 bytes, so a quiet board costs six short calls a minute. With 200 open cards the whole board
+is about 35 KB; a change is answered in about 0.1 s, plus the network. Card text is drawn as
+plain text, never as Markdown or HTML, only `http(s)` addresses open, and text that looks like a
+secret is not sent. A press names the question it answers, so one made on an old view sends
+nothing; it runs in a process of its own on the board's machine, which a dropped connection
+doesn't stop. A press from an agent's shell is refused (a guardrail, as the job guard is).
+
+The commands run outside any Herdr pane. They use the `herdr` that the newest coordinator's session
+note names (its SessionStart hook writes it), else the one on the path. With no `herdr` that answers,
+the board shows but which jobs run isn't known, and presses for the coordinator fail with a message.
+
 ## The CLI
 
 `node board.mjs <command>`, from anywhere: one board for every project. A new card goes to the
@@ -1484,6 +1540,12 @@ real Claude Code session, so it is skipped unless you ask for it; run it after `
 --height N [--layout wide|inbox|compact] [--color] [--emoji] [--keys …]` prints one frame.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+
+The App's panel: `tests/panel.test.mjs` (what `board.mjs panel` reads and presses, with the fake
+`herdr`) and `tests/panel-app.test.mjs` (`model.js`, finding the board on the other machine, the
+installer). `main.js` needs the App: `herdr-app check app/job-board` loads and draws it once. Raise
+`revision` in `board.mjs` (`PANEL`) and `REVISION` in `model.js` together with every change to
+`app/job-board`, so panels already installed offer the update.
 
 ## License
 

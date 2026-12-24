@@ -75,7 +75,7 @@
 import { spawn, spawnSync } from "node:child_process"
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { createHash } from "node:crypto"
-import { dirname, join, resolve } from "node:path"
+import { dirname, isAbsolute, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import {
@@ -408,6 +408,17 @@ export function strayReminder(file, state, { workspace = "", cli = BOARD_CLI } =
 }
 
 /**
+ * Which Herdr this session runs in, for the App's panel (panel.mjs): its commands run outside any
+ * terminal, so they have none of these. Only the program and the sockets, absolute paths; null
+ * when there is nothing to say (the plain `herdr` on the path).
+ */
+export function herdrOf(env) {
+  const out = {}
+  for (const key of ["HERDR_BIN_PATH", "HERDR_SOCKET_PATH", "HC_TERMINAL_SOCKET"]) if (isAbsolute(String(env[key] || ""))) out[key] = env[key]
+  return Object.keys(out).length ? out : null
+}
+
+/**
  * The coordinator's SessionStart (0.10.0): when its JOB_BOARD_DELIVERY is set to socket or auto
  * (its start script's choice: unset, channel and prompt keep no note, so no other session in the
  * workspace takes its posts) and Claude Code gave the session a messaging socket, note it
@@ -419,7 +430,7 @@ export function sessionStart(file, input, env, now = new Date(), cli = BOARD_CLI
   const socket = String(env.CLAUDE_CODE_MESSAGING_SOCKET || "")
   if (!registersSocket(env) || !socket) return { stdout: "" }
   const workspace = String(env.HERDR_WORKSPACE_ID || "")
-  const note = noteCoordinatorSession(file, { socket, pane: String(env.HERDR_PANE_ID || ""), sessionId: input.session_id || "", workspace, delivery: mode, now })
+  const note = noteCoordinatorSession(file, { socket, pane: String(env.HERDR_PANE_ID || ""), sessionId: input.session_id || "", workspace, delivery: mode, herdr: herdrOf(env), now })
   const waiting = unacked(file, { workspace }).length
   const replay = waiting && input.source !== "compact" ? note : null
   const text =

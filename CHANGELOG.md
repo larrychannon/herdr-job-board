@@ -11,6 +11,13 @@ press of a merge button runs the work itself.
   the time the next step started within a minute and a half, one time in ten after more than two
   hours. Every check and every fix was a card of its own (71 of 210 new cards in a week), and the
   coordinator was woken to rewrite cards whose report named a PR number (88 times in 8 days).
+- **A panel in the Herdr App** (`app/job-board`, README › The panel in the Herdr App): the board
+  drawn by the App itself, beside the coordinator's chat, with the board on another machine. Its
+  buttons, "Other…", a job's tab and the Queue work; editing stays with the terminal board. New
+  command `board.mjs panel snapshot|card|press|queue` (JSON, for the panel only), `panel` in
+  `contract`; the coordinator's session note also keeps which `herdr` it runs in. A run started by
+  a press no longer ends with the App call that started it (`HC_SCOPE` is taken off its
+  environment).
 - **Columns worked out** (`shownColumn`): a card with open parts (cards under it) shows where
   its most urgent one is: a part asking the user → Waiting on you; else a part in Doing, or a
   job, a run or a press of its own going on → Doing; else a card not started (To do, Queue)

@@ -25,7 +25,7 @@ function setup(state = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "board-install-")))
   const plugin = join(base, "plugin")
   mkdirSync(plugin)
-  for (const f of ["board.mjs", "board-pane.mjs", "links.mjs", "herdr-plugin.toml", "package.json", "hooks"]) cpSync(join(ROOT, f), join(plugin, f), { recursive: true })
+  for (const f of ["board.mjs", "board-pane.mjs", "links.mjs", "panel.mjs", "herdr-plugin.toml", "package.json", "hooks"]) cpSync(join(ROOT, f), join(plugin, f), { recursive: true })
   const repo = join(base, "app")
   mkdirSync(repo)
   spawnSync("git", ["-C", repo, "init", "-q"])
