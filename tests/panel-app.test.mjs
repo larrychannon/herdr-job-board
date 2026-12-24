@@ -15,7 +15,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url))
 const APP = join(ROOT, "app", "job-board")
 // The App loads model.js as a module; Node needs telling (this repo's package.json has no "type").
 const model = await import(`data:text/javascript;base64,${Buffer.from(readFileSync(join(APP, "model.js"), "utf8")).toString("base64")}`)
-const { ARMED_MS, DOUBLE_MS, Feed, Presses, PROTOCOL, REVISION, ageText, boardCall, isWeb, oldText, pressArgs, readReply, terminalFor, wordsOf } = model
+const { ARMED_MS, DOUBLE_MS, FRESH_MS, Feed, Presses, PROTOCOL, REVISION, WAIT_LIMIT_MS, WAIT_S, ageText, boardCall, isWeb, oldText, pressArgs, readReply, terminalFor, wordsOf } = model
 
 const reply = (value) => ({ code: 0, stdout: JSON.stringify(value), stderr: "" })
 const view = (...waiting) => ({ need: waiting.length, sections: [{ id: "waiting", cards: waiting }] })
@@ -39,18 +39,37 @@ test("the mod: its manifest, only plain text, and no font by a name the computer
 
 test("the feed: a first board, then nothing new, then a dropped line and back", () => {
   const f = new Feed()
-  assert.equal(f.current, false)
-  assert.equal(f.need, null)
+  assert.equal(f.current(0), false)
+  assert.equal(f.need(0), null)
   assert.equal(f.took(reply({ protocol: 1, revision: REVISION, now: 5000, sig: "a", view: view(card(1)) }), 1000), true)
-  assert.deepEqual([f.current, f.need, f.pause()], [true, 1, 0])
-  assert.equal(f.took(reply({ protocol: 1, revision: REVISION, now: 25000, sig: "a" }), 21000), false, "nothing to draw")
-  assert.equal(f.okAt, 21000)
-  assert.equal(f.failed(new Error("lost the line"), 30000), true)
-  assert.equal(f.failed(new Error("unreachable"), 31000), false)
-  assert.deepEqual([f.current, f.need, Boolean(f.view)], [false, null, true], "the old board stays, but not as current")
+  assert.deepEqual([f.current(1000), f.need(1000), f.pause()], [true, 1, 0])
+  assert.equal(f.took(reply({ protocol: 1, revision: REVISION, now: 15000, sig: "a" }), 11000), false, "nothing to draw")
+  assert.equal(f.okAt, 11000)
+  assert.equal(f.failed(new Error("lost the line"), 12000), true)
+  assert.equal(f.failed(new Error("unreachable"), 13000), false)
+  assert.deepEqual([f.current(13000), f.need(13000), Boolean(f.view)], [false, null, true], "the old board stays, but not as current")
   assert.ok(f.pause() > 0 && f.pause() <= 2000)
   assert.equal(f.took(reply({ protocol: 1, now: 40000, sig: "a" }), 36000), true, "back: drawn though the board is the same")
-  assert.equal(f.current, true)
+  assert.equal(f.current(36000), true)
+})
+
+test("a line that dies without a word, or a computer that slept: the board stops being current by itself", () => {
+  const f = new Feed()
+  f.took(reply({ protocol: 1, now: 0, sig: "a", view: view(card(1)) }), 100000)
+  assert.equal(f.current(100000 + FRESH_MS), true)
+  assert.equal(f.current(100000 + FRESH_MS + 1), false, "no call has failed yet")
+  assert.equal(f.need(100000 + 8 * 3600000), null, "woken in the morning")
+  assert.equal(f.current(90000), false, "a clock set back proves nothing")
+  assert.ok(WAIT_S * 1000 + 3000 < FRESH_MS, "a quiet board answers well before that")
+  assert.ok(WAIT_LIMIT_MS > WAIT_S * 1000 + 3000)
+})
+
+test("the machine answers with an error after a dropped line: the error is said, not a lost line", () => {
+  const f = new Feed()
+  f.took(reply({ protocol: 1, now: 0, sig: "a", view: view(card(1)) }), 1000)
+  f.failed(new Error("lost the line"), 2000)
+  assert.equal(f.took({ code: 1, stderr: "board: can't read board.json" }, 3000), true)
+  assert.deepEqual([f.lost, f.problem.text, f.silent(3000), f.current(3000)], [null, "can't read board.json", false, false])
 })
 
 test("ages count on the board's clock, whatever this computer's says", () => {
@@ -73,7 +92,7 @@ test("what a call can say: not installed, no Node, too old, too new, an error, n
   assert.match(readReply({ code: 0, stdout: "motd\n{" }).problem.text, /couldn't be read/)
   const f = new Feed()
   f.took(reply({ protocol: 1, revision: REVISION + 1, now: 0, sig: "a", view: view() }), 0)
-  assert.deepEqual([f.current, f.outdated], [true, true], "a newer panel exists; this one still works")
+  assert.deepEqual([f.current(0), f.outdated], [true, true], "a newer panel exists; this one still works")
 })
 
 test("a press: one click sends; more clicks while it is on its way or after it went don't", () => {
@@ -193,6 +212,13 @@ test("finding the board there: the newest installed copy, never the trial one; a
     assert.deepEqual(JSON.parse(run(["press", 1, nasty]).stdout), ["new", "panel", "press", "1", nasty])
     put("github/herdr-job-board-abcdef012345", "newest", 4000)
     assert.deepEqual(JSON.parse(run(["snapshot"]).stdout), ["newest", "panel", "snapshot"])
+    // herdr-core started from an agent's shell or a pane: its marks don't make the click an agent's.
+    writeFileSync(join(plugins, "github/herdr-job-board-abcdef012345/board.mjs"), "console.log(JSON.stringify(Object.keys(process.env)))")
+    const marks = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "x", HERDR_PANE_ID: "w1:p1", HC_TERMINAL_ID: "t1", JOB_AGENT_ROLE: "worker", SHOP_AGENT_ROLE: "worker" }
+    for (const bin of ["env", "sed"]) symlinkSync(spawnSync("/bin/sh", ["-c", `command -v ${bin}`], { encoding: "utf8" }).stdout.trim(), join(base, "bin", bin))
+    const seen = JSON.parse(spawnSync("/bin/sh", boardCall(["snapshot"]), { env: { HOME: base, PATH: bin, KEPT: "1", ...marks }, encoding: "utf8" }).stdout)
+    assert.ok(seen.includes("KEPT"))
+    assert.deepEqual(Object.keys(marks).filter((k) => seen.includes(k)), [])
   } finally {
     rmSync(base, { recursive: true, force: true })
   }

@@ -37,16 +37,32 @@ export default class JobBoard extends View {
     this.machine = this.findMachine();
     if (checking()) return;
     cx.spawn((cx) => this.follow(cx));
-    // Ages move on; while the line is down the age of the whole board does too.
-    cx.timer.every(5000, (cx) => {
-      if (window()?.visible === false) return;
+    // The board stops being current by itself when nothing confirms it; ages move on, and while the
+    // line is down the age of the whole board does too.
+    cx.timer.every(2000, (cx) => {
+      if (this.closed) return;
       const now = Date.now();
-      if (this.feed.lost || now - (this.drawnAt ?? 0) >= 30000) cx.notify();
+      const flipped = this.live() !== this.drawnLive;
+      if (flipped) this.badge();
+      if (window()?.visible === false) return;
+      const drawn = now - (this.drawnAt ?? 0);
+      if (flipped || drawn >= 30000 || (this.feed.silent(now) && drawn >= 5000)) cx.notify();
     });
   }
 
   close() {
+    this.closed = true;
     setBadge(null);
+  }
+
+  /** The board on screen is current: buttons work, the count is known. */
+  live() {
+    return this.feed.current(Date.now());
+  }
+
+  badge() {
+    const need = this.feed.need(Date.now());
+    if (!this.closed) setBadge(need ? String(need) : null);
   }
 
   /** The machine this panel's space is on (null: this computer). */
@@ -70,23 +86,27 @@ export default class JobBoard extends View {
 
   /** One call after another, each waiting on the board's machine until something changes. */
   async follow(cx) {
-    for (;;) {
-      const { sig, current } = this.feed;
-      let changed;
+    while (!this.closed) {
+      const { sig } = this.feed;
+      let result = null;
+      let error = null;
       try {
-        const args = ["snapshot", ...(sig ? ["--since", sig, "--wait", current ? WAIT_S : 0] : [])];
-        changed = this.feed.took(await this.call(args, WAIT_LIMIT_MS), Date.now());
+        // Not known to be current: ask for an answer now, wait for changes after that.
+        const args = ["snapshot", ...(sig ? ["--since", sig, "--wait", this.live() ? WAIT_S : 0] : [])];
+        result = await this.call(args, WAIT_LIMIT_MS);
       } catch (e) {
-        changed = this.feed.failed(e, Date.now());
+        error = e;
       }
+      if (this.closed) return;
+      const now = Date.now();
+      const changed = result ? this.feed.took(result, now) : this.feed.failed(error, now);
       if (this.feed.sig !== sig) {
         this.presses.settle(this.feed.view, Date.now());
         this.said = {};
         if (this.open) this.load(this.open.id, cx);
       }
-      if (changed) {
-        const need = this.feed.need;
-        setBadge(need ? String(need) : null);
+      if (changed || this.live() !== this.drawnLive) {
+        this.badge();
         cx.notify();
       }
       const pause = this.feed.pause();
@@ -123,7 +143,7 @@ export default class JobBoard extends View {
   }
 
   press(card, button, cx) {
-    if (!this.feed.current) return;
+    if (!this.live()) return cx.notify();
     const press = this.presses.click(card, button, Date.now());
     delete this.said[card.key];
     cx.notify();
@@ -227,7 +247,7 @@ export default class JobBoard extends View {
   answers(card, t, where) {
     const now = Date.now();
     const p = this.presses.of(card);
-    const live = this.feed.current && p?.phase !== "sending" && p?.phase !== "sent";
+    const live = this.live() && p?.phase !== "sending" && p?.phase !== "sent";
     const narrow = this.width < NARROW;
     const buttons = (card.buttons ?? []).map((b, i) => {
       const armed = this.presses.armed(card, b.label, now);
@@ -236,7 +256,7 @@ export default class JobBoard extends View {
       return h_flex().id(`${where}-b-${card.key}-${i}`).role("button").min_h(30).max_w_full().px(12).py(5).gap(6).items_center().rounded(8).border_1().border_color(edge).bg(bg).text_color(fg).text_size(12.5)
         .when(narrow, (el) => el.w_full())
         .when(live, (el) => el.cursor_pointer().hover((s) => s.opacity(0.88)).on_click((_e, cx) => this.press(card, b, cx)))
-        .when(!live && !mine && this.feed.current, (el) => el.opacity(0.5))
+        .when(!live && !mine && this.live(), (el) => el.opacity(0.5))
         .when(mine && p.phase === "sending", (el) => el.child(svg(ICON("spinner")).size(12).flex_none().text_color(fg).spin(900)))
         .when(mine && p.phase === "sent", (el) => el.child(svg(ICON("check")).size(12).flex_none().text_color(fg)))
         .child(div().min_w(0).whitespace_normal().child(armed ? `Click again: ${b.label}` : b.label))
@@ -258,7 +278,7 @@ export default class JobBoard extends View {
   }
 
   queueButton(card, t) {
-    const live = this.feed.current && Boolean(card.queue);
+    const live = this.live() && Boolean(card.queue);
     return h_flex().w_full().child(h_flex().id("d-queue").role("button").h(30).px(12).items_center().rounded(8).border_1().border_color(t.input).bg(t.raised).text_size(12.5)
       .when(live, (el) => el.cursor_pointer().hover((s) => s.opacity(0.88)).on_click((_e, cx) => this.queue(card, cx)))
       .child(card.queue === "todo" ? "Back to To do" : "Add to the Queue"));
@@ -377,11 +397,14 @@ export default class JobBoard extends View {
   }
 
   render(_cx) {
-    this.drawnAt = Date.now();
+    const now = (this.drawnAt = Date.now());
+    const live = (this.drawnLive = this.live());
     const t = theme();
     const f = this.feed;
+    const silent = f.silent(now);
+    const need = f.need(now);
     const where = this.machine ?? "this computer";
-    const old = f.okAt ? oldText(Date.now() - f.okAt) : "";
+    const old = f.okAt ? oldText(now - f.okAt) : "";
     const d = this.open?.details;
     return v_flex().id("job-board").size_full().min_w(0).bg(t.background).text_size(13).text_color(t.foreground)
       .on_size_change((size, cx) => {
@@ -390,19 +413,19 @@ export default class JobBoard extends View {
         this.width = width;
       })
       .child(h_flex().w_full().h(40).flex_none().px(12).gap(8).items_center().border_b_1().border_color(t.border)
-        .when(!this.open, (el) => el.child(div().flex_none().font_semibold().child(f.need === null ? "Job board" : f.need ? `${f.need} waiting on you` : "Nothing waiting on you")).child(div().flex_1()).child(div().min_w(0).truncate().text_size(12).text_color(t.dim).child(where)))
+        .when(!this.open, (el) => el.child(div().flex_none().font_semibold().child(need === null ? "Job board" : need ? `${need} waiting on you` : "Nothing waiting on you")).child(div().flex_1()).child(div().min_w(0).truncate().text_size(12).text_color(t.dim).child(where)))
         .when(Boolean(this.open), (el) => el
           .child(h_flex().ml(-8).child(this.link("back", "Board", t, (_e, cx) => { this.open = null; cx.notify(); }, "back")))
           .child(div().flex_1())
           .when(Boolean(d), (el) => el.child(this.link("d-copy", this.copied === "card" ? "Copied" : "Copy card", t, (_e, cx) => this.copy("card", d.text, cx), "copy")))))
-      .when(Boolean(f.lost), (el) => el.child(this.band("lost", f.view ? `No connection to ${where}. This board is ${old}; buttons work again when it is back.` : `No connection to ${where}. Trying again…`, t, t.blocked)))
-      .when(Boolean(f.problem) && !f.lost, (el) => el.child(this.band("problem", `${f.problem?.text}${f.view ? ` This board is ${old}.` : ""}`, t, t.blocked, f.problem?.command)))
-      .when(f.current && f.outdated, (el) => el.child(this.band("update", "A newer version of this panel is out. To update it, run on this computer:", t, t.done, INSTALL)))
-      .when(f.current && Boolean(f.view?.noAgents), (el) => el.child(this.band("agents", "Herdr isn't answering on this machine, so which jobs are running isn't known.", t, t.idle)))
-      .when(f.current && Boolean(f.view?.notice), (el) => el.child(this.band("notice", f.view?.notice, t, t.idle)))
+      .when(silent, (el) => el.child(this.band("lost", f.view ? `No connection to ${where}. This board is ${old}; buttons work again when it is back.` : `No connection to ${where}. Trying again…`, t, t.blocked)))
+      .when(Boolean(f.problem) && !silent, (el) => el.child(this.band("problem", `${f.problem?.text}${f.view ? ` This board is ${old}.` : ""}`, t, t.blocked, f.problem?.command)))
+      .when(live && f.outdated, (el) => el.child(this.band("update", "A newer version of this panel is out. To update it, run on this computer:", t, t.done, INSTALL)))
+      .when(live && Boolean(f.view?.noAgents), (el) => el.child(this.band("agents", "Herdr isn't answering on this machine, so which jobs are running isn't known.", t, t.idle)))
+      .when(live && Boolean(f.view?.notice), (el) => el.child(this.band("notice", f.view?.notice, t, t.idle)))
       .child(div().flex_1().min_h(0).w_full().child(v_flex().id(this.open ? "card" : "list").size_full().min_h(0).p(12).gap(16).overflow_y_scrollbar()
-        .when(!f.current && Boolean(f.view), (el) => el.opacity(0.6))
-        .when(!f.view && !f.lost && !f.problem, (el) => el.child(this.text("Reading the board…", t.dim)))
+        .when(!live && Boolean(f.view), (el) => el.opacity(0.6))
+        .when(!f.view && !silent && !f.problem, (el) => el.child(this.text("Reading the board…", t.dim)))
         .when(Boolean(this.open), (el) => el.child(this.details(t)))
         .when(!this.open && Boolean(f.view), (el) => el.children(f.view.sections.filter((s) => s.id === "waiting" || s.cards.length > 0).map((s) => this.section(s, t))))));
   }

@@ -4,6 +4,7 @@ import "./guard.mjs"
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -133,6 +134,34 @@ test("a press: the coordinator gets the terminal board's message, the card moves
   assert.equal(c.column, "doing")
   assert.equal(c.answered.label, "Use the full format")
   assert.equal(s.waiting().length, 0)
+}))
+
+test("a press reaches a coordinator that keeps an inbox socket, in the Herdr its session note names, as a post and not typed in", using({}, async (s) => {
+  s.ask()
+  const path = join(s.base, "coord.sock")
+  let got = ""
+  const server = createServer((c) => c.on("data", (d) => (got += d)))
+  await new Promise((done) => server.listen(path, done))
+  try {
+    noteCoordinatorSession(s.file, { socket: path, pane: "w9:p1", sessionId: "one", workspace: "w9", herdr: { HERDR_BIN_PATH: FAKE_HERDR } })
+    // As the App starts it: no Herdr in the environment at all. Not spawnSync: the socket is ours.
+    const { HERDR_BIN_PATH: _b, ...env } = s.env
+    const call = (args) => new Promise((done) => {
+      let out = ""
+      const c = spawn(process.execPath, [BOARD, "panel", ...args], { cwd: s.base, env })
+      c.stdout.on("data", (d) => (out += d))
+      c.on("close", () => done(JSON.parse(out)))
+    })
+    const [card] = (await call(["snapshot"])).view.sections[0].cards
+    assert.equal(card.chat.pane, "w9:p1")
+    assert.equal((await call(["press", "1", "Use the short format", "--question", card.question, "--press", "by-the-socket"])).status, "sent")
+    for (let i = 0; i < 100 && !got; i++) await new Promise((done) => setTimeout(done, 20))
+    assert.match(got, /\[board answer\] card 1 \(.*Choose the export format\): Use the short format/)
+    assert.equal(got.split("[board answer]").length, 2, "once")
+    assert.equal(s.sent().length, 0)
+  } finally {
+    server.close()
+  }
 }))
 
 test("the same press asked for twice (a dropped line) is sent once and gives the same result", using({}, async (s) => {
@@ -310,7 +339,9 @@ test("which Herdr: the coordinator's session note says it; only a program and so
   const got = panelEnv(s.file, env)
   assert.equal(coordinatorNotes(s.file).length, 1)
   assert.deepEqual([got.HERDR_BIN_PATH, got.HERDR_SOCKET_PATH, got.HERDR_ENV], [FAKE_HERDR, undefined, "1"])
-  assert.equal(panelEnv(s.file, s.env).HERDR_BIN_PATH, FAKE_HERDR, "this process's own first")
+  // The note wins over what herdr-core happened to be started from, whole: no mixed sockets.
+  const other = panelEnv(s.file, { ...env, HERDR_BIN_PATH: "/usr/bin/true", HERDR_SOCKET_PATH: "/tmp" })
+  assert.deepEqual([other.HERDR_BIN_PATH, other.HERDR_SOCKET_PATH], [FAKE_HERDR, undefined])
 }))
 
 test("a run outlives the call that started it: herdr-core's mark is taken off", () => {

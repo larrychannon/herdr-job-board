@@ -757,7 +757,7 @@ What you can do in it:
 
 Editing cards stays with the terminal board and the coordinator.
 
-**When the connection drops** the panel says so, shows how old the board on screen is, greys it and
+**When the connection drops**, or nothing has confirmed the board for 15 s, the panel says so, shows how old the board on screen is, greys it and
 takes no presses until it is back, a few seconds after the machine is. A press cut off on its way is
 reported as "may not have arrived"; pressing the same button again never sends it twice.
 
@@ -768,15 +768,15 @@ count isn't known.
 panel, or when the two no longer understand each other. It never updates itself. To remove it,
 close the panel and delete `~/.config/herdr-app/mods/job-board`.
 
-How it works: `app/job-board/main.js` draws and `model.js` decides; both only call
-`board.mjs panel …` on the board's machine (`panel.mjs`) through the App's own connection.
-`panel snapshot --since <mark> --wait 20` answers when something changes, else after 20 s with a
-line of about 100 bytes, so a quiet board costs three short calls a minute. With 200 open cards the
-whole board is about 35 KB, and a change is back in about 0.1 s. Card text is drawn as plain text,
-never as Markdown or HTML, only `http(s)` addresses open, and text that looks like a secret is not
-sent. A press names the question it answers, so one made on an old view sends nothing; it runs in a
-process of its own on the board's machine, which a dropped connection doesn't stop. A press from an
-agent's shell is refused (a guardrail, as the job guard is).
+How it works: `app/job-board/main.js` draws and `model.js` decides; both only call `board.mjs
+panel …` on the board's machine (`panel.mjs`) through the App's own connection. `panel snapshot
+--since <mark> --wait 10` answers when something changes, else after 10 s with a line of about
+100 bytes, so a quiet board costs six short calls a minute. With 200 open cards the whole board
+is about 35 KB; a change is answered in about 0.1 s, plus the network. Card text is drawn as
+plain text, never as Markdown or HTML, only `http(s)` addresses open, and text that looks like a
+secret is not sent. A press names the question it answers, so one made on an old view sends
+nothing; it runs in a process of its own on the board's machine, which a dropped connection
+doesn't stop. A press from an agent's shell is refused (a guardrail, as the job guard is).
 
 The commands run outside any Herdr pane. They use the `herdr` that the newest coordinator's session
 note names (its SessionStart hook writes it), else the one on the path. With no `herdr` that answers,

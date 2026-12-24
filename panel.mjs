@@ -2,7 +2,7 @@
 //
 //   panel snapshot [--since S] [--wait SEC]   the board as the panel draws it. With --since (the
 //                          `sig` of the last one) it waits, up to SEC seconds, until something on
-//                          it changes: one call every 20 s on a quiet board instead of a poll
+//                          it changes: one call every 10 s on a quiet board instead of a poll
 //   panel card <id>        one card in full: the terminal board's details, as text blocks
 //   panel press <id> <label> --question Q --press P [--again TEXT]… [--confirmed]
 //                          a button press, by the same path as one on the terminal board
@@ -96,20 +96,24 @@ const cut = (text, max) => {
 
 /**
  * The environment for Herdr calls: which Herdr the coordinator runs in. The board's own calls need
- * HERDR_ENV=1; the program and sockets come from this process when it has them, else from the
- * newest live coordinator's note, else the `herdr` on the path. No pane of our own: a press must
- * never count as "to this pane itself".
+ * HERDR_ENV=1; the program and sockets come from the newest live coordinator's note, else from this
+ * process (which has those of whatever herdr-core was started from), else the `herdr` on the path.
+ * No pane of our own: a press must never count as "to this pane itself".
  */
 export function panelEnv(file, env = process.env) {
   const out = { ...env, HERDR_ENV: "1" }
   for (const key of ["HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID", "HERDR_PLUGIN_ID", "HERDR_PLUGIN_ROOT"]) delete out[key]
-  if (env.HERDR_BIN_PATH) return out
   let notes = []
   try {
     notes = coordinatorNotes(file)
   } catch {}
   const herdr = notes.sort((a, b) => String(b.at).localeCompare(String(a.at)))[0]?.herdr
-  if (herdr && typeof herdr === "object") for (const key of ["HERDR_BIN_PATH", "HERDR_SOCKET_PATH", "HC_TERMINAL_SOCKET"]) if (typeof herdr[key] === "string" && existsSync(herdr[key])) out[key] = herdr[key]
+  if (typeof herdr?.HERDR_BIN_PATH !== "string" || !existsSync(herdr.HERDR_BIN_PATH)) return out
+  // All of one Herdr: never the note's program with this process's socket.
+  for (const key of ["HERDR_BIN_PATH", "HERDR_SOCKET_PATH", "HC_TERMINAL_SOCKET"]) {
+    delete out[key]
+    if (typeof herdr[key] === "string" && existsSync(herdr[key])) out[key] = herdr[key]
+  }
   return out
 }
 

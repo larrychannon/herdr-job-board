@@ -10,14 +10,21 @@ export const REVISION = 1;
 export const INSTALL = "curl -fsSL https://raw.githubusercontent.com/larrychannon/herdr-job-board/main/app/install.sh | sh";
 
 // One call waits this long on the board's machine for a change; the App gives up a little later.
-export const WAIT_S = 20;
-export const WAIT_LIMIT_MS = 28000;
+export const WAIT_S = 10;
+export const WAIT_LIMIT_MS = 16000;
+// A board nothing has confirmed for this long isn't current, whatever the call on its way says: a
+// computer that slept, or a line that died without a word, leaves the call hanging.
+export const FRESH_MS = 15000;
 export const CALL_LIMIT_MS = 15000;
 export const PRESS_LIMIT_MS = 40000;
 
 // Runs on the board's machine, in sh: finds the board Herdr installed (the newest folder: each
 // update gets its own) and node, then hands over the arguments. "$@" is never read as code.
+// herdr-core passes on the environment it was started in: from an agent's shell or a pane, that
+// says "an agent" about a click of the user's, so those marks go first.
 const FIND = `
+unset CLAUDECODE CLAUDE_CODE_SESSION_ID HERDR_PANE_ID HERDR_TAB_ID HERDR_WORKSPACE_ID HC_TERMINAL_ID
+for v in $(env | sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*_AGENT_ROLE)=.*/\\1/p'); do unset "$v"; done
 plugins="\${XDG_CONFIG_HOME:-$HOME/.config}/herdr/plugins"
 board=
 for f in "$plugins"/github*/herdr-job-board-*/board.mjs "$plugins"/github*/herdr-job-board-*/*/checkout/board.mjs; do
@@ -69,8 +76,8 @@ export function ageText(ms) {
 export const oldText = (ms) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s old` : `${ageText(ms)} old`);
 
 /**
- * The board as last read, and whether it is current. `lost` from the first failed call until the
- * next good one: the panel then says so and takes no presses.
+ * The board as last read, and whether it is current: not from the first failed call (`lost`) or
+ * FRESH_MS without a good one, until the next good one. The panel then says so and takes no presses.
  */
 export class Feed {
   constructor() {
@@ -89,7 +96,9 @@ export class Feed {
   took(result, now) {
     const { reply, problem } = readReply(result);
     if (problem) {
-      const same = this.problem?.text === problem.text;
+      const same = !this.lost && this.problem?.text === problem.text;
+      // The machine answered: the line is back, the trouble is there.
+      this.lost = null;
       this.problem = problem;
       this.fails++;
       return !same;
@@ -121,9 +130,14 @@ export class Feed {
     return Math.min(this.lost ? 2000 : 15000, 500 * 2 ** Math.min(this.fails, 5));
   }
 
+  /** No answer: the last call failed, or none has come back for too long. */
+  silent(now) {
+    return Boolean(this.lost) || (Boolean(this.view) && !this.problem && (now - this.okAt > FRESH_MS || now < this.okAt));
+  }
+
   /** Ready for presses: current data and no problem. */
-  get current() {
-    return Boolean(this.view) && !this.lost && !this.problem;
+  current(now) {
+    return Boolean(this.view) && !this.problem && !this.silent(now);
   }
 
   age(since, now) {
@@ -131,8 +145,8 @@ export class Feed {
   }
 
   /** What waits on the user; null while it isn't known. */
-  get need() {
-    return this.current ? this.view.need : null;
+  need(now) {
+    return this.current(now) ? this.view.need : null;
   }
 
   get outdated() {
