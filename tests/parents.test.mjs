@@ -377,7 +377,7 @@ test("the turn reminder lists cards that look stuck: a press nothing started sin
   const t = setup()
   try {
     t.ok(["add", "doing", "Node health: build", "--desc", "d"])
-    t.ok(["add", "waiting", "Proxmox updates: switch them on", "--desc", "d\nNow: ready for you", "--ask", "Switch the updates on?", "--option", "Switch them on", "--option", "Wait a week", "--suggest", "Switch them on"])
+    t.ok(["add", "waiting", "Cluster updates: switch them on", "--desc", "d\nNow: ready for you", "--ask", "Switch the updates on?", "--option", "Switch them on", "--option", "Wait a week", "--suggest", "Switch them on"])
     const s0 = JSON.parse(readFileSync(t.file, "utf8"))
     // The press 20 minutes ago, as the board writes it; nothing changed on either card since.
     const pressed = new Date(Date.parse(NOW) - 20 * 60_000).toISOString()
@@ -388,7 +388,7 @@ test("the turn reminder lists cards that look stuck: a press nothing started sin
     const state = readBoard(t.file)
     const line = flagReminder(state, { agents: () => [], now: new Date(NOW) })
     assert.match(line, /#1 "Node health: build" \(in Doing, nothing running\)/)
-    assert.match(line, /#2 "Proxmox updates: switch them on" \(pressed 20 min ago, nothing started\)/)
+    assert.match(line, /#2 "Cluster updates: switch them on" \(pressed 20 min ago, nothing started\)/)
     // Herdr not asked (no agent list): no Doing flag, since nothing can say what runs.
     assert.doesNotMatch(flagReminder(state, { agents: () => null, now: new Date(NOW) }), /#1 /)
     // A working agent on it: nothing to flag.
@@ -405,7 +405,7 @@ test("the turn reminder lists cards that look stuck: a press nothing started sin
     assert.match(render(view, { width: 70, color: false, now: new Date(NOW), layout: "inbox" }), /pressed, not started/)
     // Through the hook, inside Herdr, as the coordinator of app.
     const out = handle({ hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: t.app, prompt: "hi" }, { HERDR_ENV: "1", JOB_BOARD_HOME: t.store, HOME: t.root, HERDR_BIN_PATH: FAKE_HERDR, FAKE_HERDR_STATE: join(t.root, "herdr.json") }, { now: new Date(NOW) })
-    assert.match(JSON.parse(out.stdout).hookSpecificOutput.additionalContext, /^Job board: Cards that look stuck .*#2 "Proxmox updates/m)
+    assert.match(JSON.parse(out.stdout).hookSpecificOutput.additionalContext, /^Job board: Cards that look stuck .*#2 "Cluster updates/m)
   } finally {
     t.done()
   }
@@ -509,30 +509,30 @@ test("grouped (0.7.1): one level under each card; a Done card's open cards show 
 test("under a deploy card (0.14.0): the merged cards wait for the deploy, and the deploy card deploys them, in the CLI, the pane and the details", () => {
   const t = setup()
   try {
-    t.ok(["add", "doing", "Release Notes Manager: deploy the three merged changes"])
+    t.ok(["add", "doing", "Release Notes Planner: deploy the three merged changes"])
     const one = t.ok(["add", "waiting", "PDF file names: merge", "--parent", "1", "--ask", "Merge the file names change?", "--option", "Merge the change", "--option", "Wait for a check", "--suggest", "Merge the change"]).stdout
-    assert.equal(one.trim(), "added 2 (waiting on you): PDF file names: merge · waits for the deploy on #1 Release Notes Manager")
-    assert.match(t.ok(["add", "todo", "Forum posts: merge", "--parent", "1"]).stdout, /· waits for the deploy on #1 Release Notes Manager$/m)
+    assert.equal(one.trim(), "added 2 (waiting on you): PDF file names: merge · waits for the deploy on #1 Release Notes Planner")
+    assert.match(t.ok(["add", "todo", "Forum posts: merge", "--parent", "1"]).stdout, /· waits for the deploy on #1 Release Notes Planner$/m)
     assert.equal(t.entry(2).parentOf.deploy, true)
     assert.equal(t.entry(1).deploys, true)
     const wide = t.ls(120)
     assert.doesNotMatch(wide, /Deploys:|Waiting on:|deploys \d/)
     // Its merge question asks the user: the deploy card shows in Waiting on you with it.
-    assert.match(t.ls(80), /WAITING ON YOU \(2\)[^\n]*\n 1 ! Release Notes Manager: deploy the three merged changes/)
+    assert.match(t.ls(80), /WAITING ON YOU \(2\)[^\n]*\n 1 ! Release Notes Planner: deploy the three merged changes/)
     const details = (id) => detailLines(t.entry(id), 100).lines.map((l) => l.map((s) => s.t).join("").trimEnd()).join("\n")
-    assert.match(details(2), /\n {2}Waits for the deploy on #1 Release Notes Manager\n/)
+    assert.match(details(2), /\n {2}Waits for the deploy on #1 Release Notes Planner\n/)
     assert.match(details(1), /\n {2}Shows in Waiting on you: #2 asks you \(its own column: Doing\)\n/)
     // The deploy done while a card under it still asks: it shows in Waiting until that is answered;
     // then in To do while real work is left under it; once that is done, it is Done and its cards
     // say they went out with it.
     assert.match(t.run(["done", "1"]).stderr, /#1 shows in Waiting on you until only follow-ups are left under it/)
-    assert.match(details(2), /Waits for the deploy on #1 Release Notes Manager/)
+    assert.match(details(2), /Waits for the deploy on #1 Release Notes Planner/)
     t.ok(["move", "2", "todo"])
     assert.equal(t.entry(1).shown, "todo")
-    assert.match(details(2), /Waits for the deploy on #1 Release Notes Manager/)
+    assert.match(details(2), /Waits for the deploy on #1 Release Notes Planner/)
     t.ok(["done", "3"])
     t.ok(["edit", "2", "--follow-up"])
-    assert.match(details(2), /Deployed with #1 Release Notes Manager \(done\)/)
+    assert.match(details(2), /Deployed with #1 Release Notes Planner \(done\)/)
     // A card under any other card is still a part of it, and that card waits on it.
     t.ok(["add", "doing", "Node health: goes live"])
     assert.match(t.ok(["add", "todo", "Badge fixes", "--parent", "4"]).stdout, /· for #4 Node health$/m)

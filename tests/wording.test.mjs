@@ -47,10 +47,10 @@ test("numberedIn: PR, build and # numbers, commit hashes, versions and approval 
   assert.deepEqual(found("#161 (7f96574, build 378)"), ["build 378 = a build number", "#161 = a number with #", "7f96574 = a commit hash"])
   assert.deepEqual(found("pull request 12 and merge request 4"), ["pull request 12 = a PR number", "merge request 4 = a PR number"])
   assert.deepEqual(found('Reply "58, merge it"'), ["58 = a number for the thing to approve"])
-  assert.deepEqual(found("install 0.7.0, then v8.5.1."), ["0.7.0 = a version string", "v8.5.1 = a version string"])
+  assert.deepEqual(found("install 0.7.0, then v4.2.1."), ["0.7.0 = a version string", "v4.2.1 = a version string"])
   // Not a number for a thing.
   assert.deepEqual(found("#325 then #325 again"), ["#325 = a number with #"], "each number once")
-  for (const t of ["card 373 and card #373", "the brief: /tmp/claude-0/-root-work/d89a46e1-912a-491f-a7ca-130a5f27b64a/scratchpad/brief.md", "in ~/work/notes/7f96574a.md and ./out/abc1234f", "https://github.com/a/b/pull/83 and https://x.example/c/commit/7f96574abc", "ping 10.0.0.1", "defaced, effaced", "2026-10-29 at 10:30", "Move the 6 to history", "3.5 days"]) {
+  for (const t of ["card 373 and card #373", "the brief: /tmp/claude-0/-root-work/12ab34cd-1111-4222-8333-444455556666/scratchpad/brief.md", "in ~/work/notes/7f96574a.md and ./out/abc1234f", "https://github.com/a/b/pull/83 and https://x.example/c/commit/7f96574abc", "ping 10.0.0.1", "defaced, effaced", "2026-10-29 at 10:30", "Move the 6 to history", "3.5 days"]) {
     assert.deepEqual(numberedIn(t), [], t)
   }
 })
@@ -60,7 +60,7 @@ test("labelProblems: a verb plus the thing, in full words, one decision", () => 
   // The labels the user had to ask back about.
   assert.deepEqual(why("Go"), ["one word"])
   assert.deepEqual(why("Hold"), ["one word"])
-  assert.deepEqual(why("Only SFC + RNM"), ["a symbol for a word"])
+  assert.deepEqual(why("Only TOY + RNP"), ["a symbol for a word"])
   assert.deepEqual(why("Archive the 6, next"), ['"next", "then" or "continue"'])
   assert.deepEqual(why("Merge #158"), ["a number with #"])
   assert.deepEqual(why("Go steps 3–5"), ["a step number"])
@@ -87,11 +87,11 @@ test("add: a Waiting question needs 2 to 4 buttons, one suggested, and words, no
     r = s.run("add", "waiting", "Vault rules: merge", "--ask", 'Say "58, merge it"', ...BUTTONS)
     assert.equal(r.status, 2)
     assert.match(r.stderr, /the ask says "58", a number for the thing to approve/)
-    // Labels like "Go / Only SFC + RNM / Hold", and two buttons with none suggested.
-    r = s.run("add", "waiting", "Tidy the notes: pick one", "--ask", "Tidy which notes now?", "--option", "Go", "--option", "Only SFC + RNM", "--option", "Hold", "--suggest", "Go")
+    // Labels like "Go / Only TOY + RNP / Hold", and two buttons with none suggested.
+    r = s.run("add", "waiting", "Tidy the notes: pick one", "--ask", "Tidy which notes now?", "--option", "Go", "--option", "Only TOY + RNP", "--option", "Hold", "--suggest", "Go")
     assert.equal(r.status, 2)
     assert.match(r.stderr, /the button "Go" says "Go", one word/)
-    assert.match(r.stderr, /the button "Only SFC \+ RNM" says "\+", a symbol for a word/)
+    assert.match(r.stderr, /the button "Only TOY \+ RNP" says "\+", a symbol for a word/)
     assert.match(r.stderr, /the button "Hold" says "Hold", one word/)
     r = s.run("add", "waiting", "Login fix: merge", "--ask", "Merge the login fix now?", "--option", "Merge the login fix", "--option", "Wait for the review")
     assert.match(r.stderr, /its buttons: no suggested answer/)
@@ -108,8 +108,8 @@ test("add: a Waiting question needs 2 to 4 buttons, one suggested, and words, no
     // A Waiting card without a question yet, and other columns, need no buttons.
     s.ok("add", "waiting", "Release notes: read")
     // A version in a description only warns: there it is often the thing itself.
-    r = s.ok("add", "todo", "Firmware release notes: review", "--desc", "Customers on firmware 8.5.1 see the new cellular settings.")
-    assert.match(r.stderr, /card \d+: the description says "8\.5\.1", a version string: .*a warning: written as it is/)
+    r = s.ok("add", "todo", "Firmware release notes: review", "--desc", "Customers on firmware 4.2.1 see the new cellular settings.")
+    assert.match(r.stderr, /card \d+: the description says "4\.2\.1", a version string: .*a warning: written as it is/)
     assert.equal(readBoard(s.file).items.length, 4)
   } finally {
     s.done()
@@ -161,15 +161,15 @@ test("job-start and --allow-wording: refused titles, an explicit escape the card
     assert.equal(readBoard(s.file).items.length, 0)
     s.ok("job-start", "review", "--title", "Login fix: review")
 
-    r = s.ok("add", "waiting", "Firmware 8.5.1 notes: approve", "--ask", "Publish the 8.5.1 notes?", "--option", "Publish the notes", "--option", "Hold the notes", "--suggest", "Publish the notes", "--allow-wording")
-    assert.match(r.stderr, /written with --allow-wording, although the title says "8\.5\.1"/)
+    r = s.ok("add", "waiting", "Firmware 4.2.1 notes: approve", "--ask", "Publish the 4.2.1 notes?", "--option", "Publish the notes", "--option", "Hold the notes", "--suggest", "Publish the notes", "--allow-wording")
+    assert.match(r.stderr, /written with --allow-wording, although the title says "4\.2\.1"/)
     assert.equal(s.card(2).wording_ok.length, 2)
     // An edit of something else keeps what was allowed; a new number is refused again.
     s.ok("edit", "2", "--desc", "The release notes for the next firmware.")
     r = s.run("edit", "2", "--desc", "See PR #90.")
     assert.equal(r.status, 2)
     assert.match(r.stderr, /the description says "PR #90"/)
-    assert.doesNotMatch(r.stderr, /8\.5\.1/, "the allowed text isn't listed again")
+    assert.doesNotMatch(r.stderr, /4\.2\.1/, "the allowed text isn't listed again")
     // Lint leaves allowed text alone.
     assert.equal(s.run("lint").status, 0)
     // Fixed: the card forgets the allowance.
@@ -238,7 +238,7 @@ test("lint: lists every open card that fails, with each fix; read-only; exit 1 w
     state.items.push(
       { ...base, id: 2, title: "Workbench fix: merge", column: "waiting", ask: "Review and merge PR #83, then deploy, to fix production", order: 0 },
       { ...base, id: 3, title: "Search export: approve", column: "waiting", ask: "Approve the search export?", order: 1 },
-      { ...base, id: 4, title: "Firmware notes", column: "todo", ask: "", desc: "For firmware 8.5.1.", order: 2 },
+      { ...base, id: 4, title: "Firmware notes", column: "todo", ask: "", desc: "For firmware 4.2.1.", order: 2 },
       { ...base, id: 5, title: "Old PR #12", column: "done", ask: "", order: 3 },
     )
     state.next_id = 6
@@ -250,7 +250,7 @@ test("lint: lists every open card that fails, with each fix; read-only; exit 1 w
     const out = r.stdout
     assert.match(out, /^card 2 \(waiting on you · \S+\): Workbench fix: merge\n {2}fix  the ask says "PR #83", a PR number: .*\n {2}fix  its buttons: no answer buttons/m)
     assert.match(out, /^card 3 \(waiting on you · \S+\): Search export: approve\n {2}fix  its buttons: no answer buttons/m)
-    assert.match(out, /^card 4 \(to do · \S+\): Firmware notes\n {2}warn the description says "8\.5\.1", a version string/m)
+    assert.match(out, /^card 4 \(to do · \S+\): Firmware notes\n {2}warn the description says "4\.2\.1", a version string/m)
     assert.doesNotMatch(out, /card 5/, "Done cards are not listed")
     assert.match(out, /2 of 4 open cards fail the wording check \(1 more with a warning only\)/)
     assert.equal(s.run("lint", "--project", "nope").status, 2)
@@ -406,7 +406,7 @@ test("job-report: a job's own question with buttons goes on the card when it pas
 
 test("a title that is only a job's short name: refused where a command sets it; an old one only warns, so a job's next round still starts", () => {
   assert.equal(slugTitle("daily-review-1030"), true)
-  assert.equal(slugTitle("sfc-image-pin"), true)
+  assert.equal(slugTitle("toy-image-pin"), true)
   assert.equal(slugTitle("build", "build"), true, "the card's own job")
   for (const t of ["Daily review: run the first one", "Wi-Fi", "build", "Login fix: build", "e-mail digest"]) assert.equal(slugTitle(t), false, t)
   const s = setup()
@@ -414,9 +414,9 @@ test("a title that is only a job's short name: refused where a command sets it; 
     let r = s.run("add", "todo", "daily-review-1030")
     assert.equal(r.status, 2)
     assert.match(r.stderr, /the title says "daily-review-1030", a job's short name, which says nothing to the user: --title "<the thing>: <action>"/)
-    r = s.run("job-start", "sfc-image-pin")
+    r = s.run("job-start", "toy-image-pin")
     assert.equal(r.status, 2, "a new card titled with the slug")
-    assert.match(r.stderr, /the title says "sfc-image-pin"/)
+    assert.match(r.stderr, /the title says "toy-image-pin"/)
     assert.equal(s.run("job-start", "pin", "--title", "pin").status, 2, "a title that is the job's own name")
     s.ok("add", "todo", "Daily review: run the first one", "--job", "daily-review-1030")
     assert.equal(s.run("edit", "1", "--title", "daily-review-1030").status, 2)
@@ -443,12 +443,12 @@ test("a title that is only a job's short name: refused where a command sets it; 
 test("not-run: a press its coordinator couldn't carry out shows on its card: the words to type or the command, its button gone", () => {
   const s = setup()
   try {
-    s.ok("add", "waiting", "Release Notes Manager: deploy the fixes", "--ask", "Deploy the fixes now?", "--option", "Deploy the fixes", "--option", "Wait until Monday", "--suggest", "Deploy the fixes")
+    s.ok("add", "waiting", "Release Notes Planner: deploy the fixes", "--ask", "Deploy the fixes now?", "--option", "Deploy the fixes", "--option", "Wait until Monday", "--suggest", "Deploy the fixes")
     const state = readBoard(s.file)
     state.items[0].sent = { label: "Deploy the fixes", at: "2026-10-29T09:50:00.000Z" }
     writeFileSync(s.file, JSON.stringify(state))
     let r = s.ok("not-run", "1", "--type", "deploy the fixes")
-    assert.match(r.stdout, /^1 → waiting on you: Release Notes Manager: deploy the fixes\n {2}ask: Your press couldn't run this: type "deploy the fixes" in the coordinator's chat\n {2}the "Deploy the fixes" button is gone from the card \(buttons left: Wait until Monday\)\n$/)
+    assert.match(r.stdout, /^1 → waiting on you: Release Notes Planner: deploy the fixes\n {2}ask: Your press couldn't run this: type "deploy the fixes" in the coordinator's chat\n {2}the "Deploy the fixes" button is gone from the card \(buttons left: Wait until Monday\)\n$/)
     let card = s.card(1)
     assert.equal(card.ask, `Your press couldn't run this: type "deploy the fixes" in the coordinator's chat`)
     assert.deepEqual(card.options, [{ label: "Wait until Monday" }])
@@ -497,9 +497,9 @@ test("not-run: a press its coordinator couldn't carry out shows on its card: the
 })
 
 test("deploysTitle: the title's action after the last colon says deploy", () => {
-  assert.equal(deploysTitle("Release Notes Manager: deploy the three merged changes"), true)
+  assert.equal(deploysTitle("Release Notes Planner: deploy the three merged changes"), true)
   assert.equal(deploysTitle("Deploy the login fix"), true)
-  for (const t of ["Release Notes Manager: new PDF file name pattern for new releases", "Release checklist: ship it", "Deploy notes: write them", "Fleet: roll out the waves"]) assert.equal(deploysTitle(t), false, t)
+  for (const t of ["Release Notes Planner: new PDF file name pattern for new releases", "Release checklist: ship it", "Deploy notes: write them", "Fleet: roll out the waves"]) assert.equal(deploysTitle(t), false, t)
 })
 
 test("job-report: a failed or blocked report never puts its own buttons on the card; the reason stays", () => {

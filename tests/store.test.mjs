@@ -40,7 +40,7 @@ function home() {
   const envFor = (extra = {}) => {
     const env = { ...process.env, HOME: base, XDG_STATE_HOME: "", JOB_BOARD_HOME: "", JOB_BOARD_FILE: "", TZ: "UTC", NO_COLOR: "1", JOB_BOARD_NOW: "2026-10-19T10:00:00Z", HERDR_ENV: "0", HERDR_PANE_ID: "", HERDR_WORKSPACE_ID: "", JOB_AGENT_ROLE: "" }
     // No role or plugin variable of the session running the tests (it may be a job's worker).
-    for (const key of ["HERDR_PLUGIN_ID", "HERDR_PLUGIN_ROOT", "HERDR_PLUGIN_STATE_DIR", "HERDR_BIN_PATH", "SFC_AGENT_ROLE", "JOB_BOARD_PROTECT", "JOB_BOARD_DEV"]) delete env[key]
+    for (const key of ["HERDR_PLUGIN_ID", "HERDR_PLUGIN_ROOT", "HERDR_PLUGIN_STATE_DIR", "HERDR_BIN_PATH", "TOY_AGENT_ROLE", "JOB_BOARD_PROTECT", "JOB_BOARD_DEV"]) delete env[key]
     return { ...env, ...extra }
   }
   const run = (cwd, args, extra) => spawnSync(process.execPath, [BOARD, ...args], { cwd, env: envFor(extra), encoding: "utf8" })
@@ -51,7 +51,7 @@ function home() {
   }
   const state = () => JSON.parse(readFileSync(file, "utf8"))
   const card = (id) => state().items.find((i) => i.id === id)
-  // A fake Herdr: a coordinator pane w4:p6 in workspace w4 (labelled sfc-integration), plus `agents`.
+  // A fake Herdr: a coordinator pane w4:p6 in workspace w4 (labelled toy-shop-online), plus `agents`.
   const herdr = (agents = []) => {
     const path = join(base, `herdr-${Math.random().toString(36).slice(2)}.json`)
     writeFileSync(path, JSON.stringify({ agents, panes: [{ pane_id: "w4:p6", tab_id: "w4:t1", workspace_id: "w4", cwd: base }] }))
@@ -142,15 +142,15 @@ test("projects: a repo and its worktrees are one project; a bare repo; ~ is home
 
 test("tags: the name's first part, at most 7 characters; a clash adds the next parts' initials, then a number", () => {
   const p = (...tags) => Object.fromEntries(tags.map((t, i) => [`p${i}`, { tag: t }]))
-  assert.equal(tagFor("sfc-integration", {}), "sfc")
+  assert.equal(tagFor("toy-shop-online", {}), "toy")
   assert.equal(tagFor("herdr-job-board", {}), "herdr")
   assert.equal(tagFor("ai-config", {}), "ai")
-  assert.equal(tagFor("release-notes-manager", {}), "release")
+  assert.equal(tagFor("release-notes-planner", {}), "release")
   assert.equal(tagFor("Upgrade-Firmware-Twice", {}), "upgrade")
-  assert.equal(tagFor("sfc-app-track", p("sfc")), "sfc-a")
-  assert.equal(tagFor("sfc-app-test", p("sfc", "sfc-a")), "sfc-at")
+  assert.equal(tagFor("toy-app-track", p("toy")), "toy-a")
+  assert.equal(tagFor("toy-app-test", p("toy", "toy-a")), "toy-at")
   assert.equal(tagFor("release-notes-x", p("release")), "relea-n")
-  assert.equal(tagFor("sfc", p("sfc")), "sfc2")
+  assert.equal(tagFor("toy", p("toy")), "toy2")
   for (const name of ["a", "x".repeat(40), "日本語", "--", "my app"]) assert.match(tagFor(name, p("x", "xxxxxxx")), /^[a-z0-9][a-z0-9-]{0,6}$/, name)
 })
 
@@ -187,37 +187,37 @@ test("store: 4 writers × 200 adds, from two projects: no card lost, ids unique 
 test("ownership: another project's card needs --project; its owner pane may change it; a gone owner's card is taken over", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
     const fake = h.herdr([{ name: "coord", pane_id: "w4:p6", workspace_id: "w4", agent_status: "idle" }])
-    // The sfc coordinator (pane w4:p6) adds a card for ai-config: it owns it.
-    assert.match(h.ok(sfc, ["add", "todo", "Guard v5", "--project", "ai-config"], h.inHerdr(fake)), /^added 1 /)
+    // The toy coordinator (pane w4:p6) adds a card for ai-config: it owns it.
+    assert.match(h.ok(toy, ["add", "todo", "Guard v5", "--project", "ai-config"], h.inHerdr(fake)), /^added 1 /)
     assert.deepEqual([h.card(1).project, h.card(1).origin, h.card(1).workspace], ["ai-config", "w4:p6", "w4"])
-    assert.deepEqual(h.state().coordinators["w4:p6"].project, "sfc-integration")
-    h.ok(sfc, ["add", "todo", "sfc card"], h.inHerdr(fake))
+    assert.deepEqual(h.state().coordinators["w4:p6"].project, "toy-shop-online")
+    h.ok(toy, ["add", "todo", "toy card"], h.inHerdr(fake))
 
-    // In ai-config, outside Herdr: card 2 is sfc's. Refused with the hint, exit 2, unchanged.
+    // In ai-config, outside Herdr: card 2 is toy's. Refused with the hint, exit 2, unchanged.
     for (const args of [["done", "2"], ["move", "2", "doing"], ["edit", "2", "--title", "x"], ["rm", "2"], ["retag", "2", "ai-config"]]) {
       const r = h.run(ai, args)
       assert.equal(r.status, 2, args.join(" "))
-      assert.equal(r.stderr.trim(), "board: card 2 belongs to sfc-integration (owner w4:p6); add --project sfc-integration to change it")
+      assert.equal(r.stderr.trim(), "board: card 2 belongs to toy-shop-online (owner w4:p6); add --project toy-shop-online to change it")
     }
     assert.equal(h.card(2).column, "todo")
     // With --project naming the card's project it goes through; a wrong one is refused.
-    assert.match(h.run(ai, ["done", "2", "--project", "ai-config"]).stderr, /card 2 belongs to sfc-integration, not ai-config/)
-    assert.match(h.ok(ai, ["done", "2", "--project", "sfc"]), /^2 → done/, "the tag works too")
+    assert.match(h.run(ai, ["done", "2", "--project", "ai-config"]).stderr, /card 2 belongs to toy-shop-online, not ai-config/)
+    assert.match(h.ok(ai, ["done", "2", "--project", "toy"]), /^2 → done/, "the tag works too")
     // ai-config's own card 1: fine from ai-config, and from its owner pane anywhere.
     h.ok(ai, ["move", "1", "doing"])
     h.ok(h.base, ["edit", "1", "--desc", "owner"], h.inHerdr(fake))
     assert.equal(h.card(1).desc, "owner")
     // A job slug means this project's card first.
     h.ok(ai, ["edit", "1", "--job", "guard"])
-    h.ok(sfc, ["add", "todo", "sfc guard", "--job", "guard"])
-    assert.match(h.ok(sfc, ["move", "guard", "doing"]), /^3 → doing/)
+    h.ok(toy, ["add", "todo", "toy guard", "--job", "guard"])
+    assert.match(h.ok(toy, ["move", "guard", "doing"]), /^3 → doing/)
     assert.match(h.ok(ai, ["move", "guard", "waiting"]), /^1 → waiting/)
     const home = h.run(h.base, ["move", "guard", "todo"])
     assert.equal(home.status, 1)
-    assert.match(home.stderr, /job "guard" is open in several projects \(1 in ai-config, 3 in sfc-integration\); use the card's id/)
+    assert.match(home.stderr, /job "guard" is open in several projects \(1 in ai-config, 3 in toy-shop-online\); use the card's id/)
 
     // The owner pane is gone: another coordinator that changes the card takes it over, and says so.
     const gone = h.herdr([{ name: "other", pane_id: "w8:p2", workspace_id: "w8", agent_status: "idle" }])
@@ -238,47 +238,47 @@ test("ownership: another project's card needs --project; its owner pane may chan
 test("projects, project set, retag, adopt and front", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
     const fake = h.herdr([{ name: "coord", pane_id: "w4:p6", workspace_id: "w4" }])
-    h.ok(sfc, ["add", "waiting", "Approve", "--ask", "say go", "--allow-wording"], h.inHerdr(fake))
-    h.ok(sfc, ["add", "todo", "About ai-config"], h.inHerdr(fake))
+    h.ok(toy, ["add", "waiting", "Approve", "--ask", "say go", "--allow-wording"], h.inHerdr(fake))
+    h.ok(toy, ["add", "todo", "About ai-config"], h.inHerdr(fake))
     h.ok(ai, ["add", "todo", "Unowned"])
     let lines = h.ok(h.base, ["projects"], h.inHerdr(fake)).split("\n")
     assert.match(lines[0], /^ai-config +ai +cyan +1 to do  .*\/ai-config$/)
-    assert.match(lines[1], /^sfc-integration +sfc +magenta +1 need you · 1 to do  .*\/sfc-integration  coordinator w4:p6 live$/)
+    assert.match(lines[1], /^toy-shop-online +toy +magenta +1 need you · 1 to do  .*\/toy-shop-online  coordinator w4:p6 live$/)
 
     // retag moves a card to another project (a repo under HOME is found by its name).
-    assert.match(h.ok(sfc, ["retag", "2", "ai-config"]), /^2 → project ai-config: About ai-config/)
+    assert.match(h.ok(toy, ["retag", "2", "ai-config"]), /^2 → project ai-config: About ai-config/)
     assert.equal(h.card(2).project, "ai-config")
-    assert.equal(h.run(sfc, ["retag", "1", "nope"]).status, 2)
-    h.ok(sfc, ["retag", "1", "home"])
+    assert.equal(h.run(toy, ["retag", "1", "nope"]).status, 2)
+    h.ok(toy, ["retag", "1", "home"])
     assert.equal(h.card(1).project, "home")
-    h.ok(h.base, ["retag", "1", "sfc-integration"])
+    h.ok(h.base, ["retag", "1", "toy-shop-online"])
 
     // project set: tag, colour, name; checked.
     h.ok(h.base, ["project", "set", "ai", "--tag", "aic", "--color", "green"])
     assert.deepEqual([h.state().projects["ai-config"].tag, h.state().projects["ai-config"].color], ["aic", "green"])
-    assert.equal(h.run(h.base, ["project", "set", "ai-config", "--tag", "sfc"]).status, 2, "taken")
+    assert.equal(h.run(h.base, ["project", "set", "ai-config", "--tag", "toy"]).status, 2, "taken")
     assert.equal(h.run(h.base, ["project", "set", "ai-config", "--tag", "much-too-long"]).status, 2)
     assert.equal(h.run(h.base, ["project", "set", "ai-config", "--color", "red"]).status, 2, "red means urgency")
     h.ok(h.base, ["project", "set", "ai-config", "--name", "config"])
-    assert.deepEqual(h.state().items.map((i) => i.project), ["sfc-integration", "config", "config"])
+    assert.deepEqual(h.state().items.map((i) => i.project), ["toy-shop-online", "config", "config"])
     assert.ok(!h.state().projects["ai-config"])
 
     // adopt: by id, or every open card of a project whose owner is gone.
     assert.equal(h.run(h.base, ["adopt", "3"]).status, 2, "only a coordinator pane adopts")
     const other = h.herdr([{ name: "c2", pane_id: "w8:p2", workspace_id: "w8" }])
     assert.match(h.ok(h.base, ["adopt", "3"], h.inHerdr(other, "w8:p2", "w8")), /^3 now owned by w8:p2/)
-    assert.match(h.ok(h.base, ["adopt", "--project", "sfc", "--gone"], h.inHerdr(other, "w8:p2", "w8")), /^1 now owned by w8:p2: Approve$/m)
+    assert.match(h.ok(h.base, ["adopt", "--project", "toy", "--gone"], h.inHerdr(other, "w8:p2", "w8")), /^1 now owned by w8:p2: Approve$/m)
     assert.equal(h.card(1).origin, "w8:p2")
-    assert.equal(h.ok(h.base, ["adopt", "--project", "sfc", "--gone"], h.inHerdr(other, "w8:p2", "w8")).trim(), "nothing to adopt")
+    assert.equal(h.ok(h.base, ["adopt", "--project", "toy", "--gone"], h.inHerdr(other, "w8:p2", "w8")).trim(), "nothing to adopt")
 
     // front: the calling coordinator pane.
     assert.match(h.ok(h.base, ["front", "show"]), /no front coordinator: none set, and no pane has opened the board/)
-    h.ok(sfc, ["front"], h.inHerdr(fake))
+    h.ok(toy, ["front"], h.inHerdr(fake))
     assert.equal(h.state().front, "w4:p6")
-    assert.equal(h.run(sfc, ["front"]).status, 2, "outside Herdr")
+    assert.equal(h.run(toy, ["front"]).status, 2, "outside Herdr")
     lines = h.ok(h.base, ["projects"], h.inHerdr(fake))
     assert.match(lines, /coordinator w4:p6 front live/)
   } finally {
@@ -289,24 +289,24 @@ test("projects, project set, retag, adopt and front", () => {
 test("import: dry run first (nothing written), then ids kept, a clash renumbered with its map, stale cards left out, re-tags, files renamed and backed up", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
     const herdrRepo = h.repo("herdr-job-board")
-    const sfcFile = legacy(sfc, [
+    const toyFile = legacy(toy, [
       { id: 1, title: "Old done", column: "done", since: "2026-10-18T09:00:00.000Z" },
-      { id: 7, title: "3CX certificate: renew", column: "todo" },
+      { id: 7, title: "PBX certificate: renew", column: "todo" },
       { id: 9, title: "Job board 0.5.0, one board for all projects: plan", column: "doing", job: "board-v5-plan" },
       { id: 12, title: "Waiting with a gone report", column: "waiting", report: "/tmp/no-such-dir-xyz/r.json", since: "2026-10-18T09:00:00.000Z" },
     ], 14)
     const aiFile = legacy(ai, [{ id: 1, title: "fix-x", job: "fix-x", column: "waiting", report: "/tmp/job-scripts-gone-xyz/r.json", since: "2026-10-13T09:00:00.000Z" }, { id: 7, title: "Keep me", column: "todo" }])
-    const before = [readFileSync(sfcFile, "utf8"), readFileSync(aiFile, "utf8")]
+    const before = [readFileSync(toyFile, "utf8"), readFileSync(aiFile, "utf8")]
 
     // The dry run prints what happens and writes nothing (no store, both files as they were).
-    const dry = h.ok(sfc, ["import", "--dry-run"])
+    const dry = h.ok(toy, ["import", "--dry-run"])
     assert.ok(!existsSync(h.store), "no store")
-    assert.deepEqual([readFileSync(sfcFile, "utf8"), readFileSync(aiFile, "utf8")], before)
+    assert.deepEqual([readFileSync(toyFile, "utf8"), readFileSync(aiFile, "utf8")], before)
     assert.match(dry, /^import: 2 boards, 6 cards → .*board\.json \(dry run: nothing is written\)$/m)
-    assert.match(dry, /sfc-integration\/\.git\/job-board\.json {2}→ {2}sfc-integration \(sfc\): 4 cards, ids kept \(1–12\)$/m)
+    assert.match(dry, /toy-shop-online\/\.git\/job-board\.json {2}→ {2}toy-shop-online \(toy\): 4 cards, ids kept \(1–12\)$/m)
     assert.match(dry, /ai-config\/\.git\/job-board\.json {2}→ {2}ai-config \(ai\): 1 card, 0 ids kept, 1 renumbered, 1 left out$/m)
     assert.match(dry, /ai-config#1 fix-x {2}waiting since 13 Oct, report gone \(\/tmp\/job-scripts-gone-xyz\/r\.json\): left out\n +\(--keep-stale imports it as 15\)/)
     assert.match(dry, /^renumbered \(the id was taken\): ai-config#7 → 14$/m)
@@ -314,48 +314,48 @@ test("import: dry run first (nothing written), then ids kept, a clash renumbered
     assert.match(dry, /^then: {2}board\.json 5 cards \(4 open\), next_id 15; old files renamed job-board\.migrated\.json; backups in .*\/backups\/import-\d{8}-\d{6}$/m)
 
     // The real thing, with the re-tags (a repo under HOME and home).
-    const out = h.ok(sfc, ["import", "--retag", "9=herdr-job-board,7=home"])
+    const out = h.ok(toy, ["import", "--retag", "9=herdr-job-board,7=home"])
     assert.match(out, /^re-tagged: 9→herdr-job-board 7→home$/m)
     assert.match(out, /^done: /m)
     const s = h.state()
     assert.equal(s.version, 2)
     assert.deepEqual(s.items.map((i) => [i.id, i.project, i.title, i.was ?? ""]), [
-      [1, "sfc-integration", "Old done", ""],
-      [7, "home", "3CX certificate: renew", ""],
+      [1, "toy-shop-online", "Old done", ""],
+      [7, "home", "PBX certificate: renew", ""],
       [9, "herdr-job-board", "Job board 0.5.0, one board for all projects: plan", ""],
-      [12, "sfc-integration", "Waiting with a gone report", ""],
+      [12, "toy-shop-online", "Waiting with a gone report", ""],
       [14, "ai-config", "Keep me", "ai-config#7"],
     ])
     assert.equal(s.next_id, 15)
     assert.deepEqual(s.imports.map((i) => [i.project, i.cards, i.renumbered, i.left_out]), [
-      ["sfc-integration", 4, {}, []],
+      ["toy-shop-online", 4, {}, []],
       ["ai-config", 1, { 7: 14 }, [1]],
     ])
     assert.deepEqual(s.panes, { "w4:t1": "w4:p14" })
     assert.equal(s.projects["herdr-job-board"].root, herdrRepo)
     // Renamed beside themselves (a rollback is one mv), and copied to backups first.
-    for (const dir of [sfc, ai]) {
+    for (const dir of [toy, ai]) {
       assert.ok(!existsSync(join(dir, ".git", "job-board.json")))
       assert.ok(existsSync(join(dir, ".git", "job-board.migrated.json")))
     }
     const [backup] = readdirSync(join(h.store, "backups"))
     assert.match(backup, /^import-\d{8}-\d{6}$/)
-    assert.deepEqual(readdirSync(join(h.store, "backups", backup)).sort(), ["ai-config.json", "sfc-integration.json"])
-    assert.equal(readFileSync(join(h.store, "backups", backup, "sfc-integration.json"), "utf8"), before[0])
+    assert.deepEqual(readdirSync(join(h.store, "backups", backup)).sort(), ["ai-config.json", "toy-shop-online.json"])
+    assert.equal(readFileSync(join(h.store, "backups", backup, "toy-shop-online.json"), "utf8"), before[0])
     // Nothing more to bring in: import reviews the last import instead.
-    assert.match(h.ok(sfc, ["import"]), /^import: nothing left to bring in; imported on /)
+    assert.match(h.ok(toy, ["import"]), /^import: nothing left to bring in; imported on /)
 
     // A 0.4 copy wrote the old file again: import merges by id and created time (newer wins),
     // and a card it added meanwhile is renumbered.
-    const again = legacy(sfc, [
+    const again = legacy(toy, [
       { id: 12, title: "Waiting with a gone report", column: "done", report: "/tmp/no-such-dir-xyz/r.json", since: "2026-10-18T09:00:00.000Z", updated: "2026-10-19T09:30:00.000Z" },
       { id: 13, title: "Written by 0.4 after the import", column: "todo" },
       { id: 14, title: "Another 0.4 card", column: "todo" },
     ], 15)
-    const merged = h.ok(sfc, ["import", again])
+    const merged = h.ok(toy, ["import", again])
     assert.match(merged, /4 cards → |3 cards → /)
-    assert.match(merged, /sfc-integration \(sfc\): 2 cards, 1 ids kept, 1 renumbered, 1 updated/)
-    assert.deepEqual([h.card(12).column, h.card(13).title, h.card(15).title, h.card(15).was], ["done", "Written by 0.4 after the import", "Another 0.4 card", "sfc-integration#14"])
+    assert.match(merged, /toy-shop-online \(toy\): 2 cards, 1 ids kept, 1 renumbered, 1 updated/)
+    assert.deepEqual([h.card(12).column, h.card(13).title, h.card(15).title, h.card(15).was], ["done", "Written by 0.4 after the import", "Another 0.4 card", "toy-shop-online#14"])
   } finally {
     h.done()
   }
@@ -364,18 +364,18 @@ test("import: dry run first (nothing written), then ids kept, a clash renumbered
 test("import --keep-stale keeps a stale card (renumbered when its id is taken); --retag is checked before anything is written", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
-    legacy(sfc, [{ id: 1, title: "sfc one" }])
+    legacy(toy, [{ id: 1, title: "toy one" }])
     const aiFile = legacy(ai, [{ id: 1, title: "fix-x", column: "waiting", report: "/tmp/job-scripts-gone-xyz/r.json", since: "2026-10-13T09:00:00.000Z" }])
-    const bad = h.run(sfc, ["import", "--retag", "1=nowhere"])
+    const bad = h.run(toy, ["import", "--retag", "1=nowhere"])
     assert.equal(bad.status, 2)
     assert.match(bad.stderr, /--retag: no project "nowhere"/)
     assert.ok(!existsSync(h.file) && existsSync(aiFile), "nothing written, nothing renamed")
-    assert.equal(h.run(sfc, ["import", "--retag", "1-home"]).status, 2)
-    h.ok(sfc, ["import", "--keep-stale"])
+    assert.equal(h.run(toy, ["import", "--retag", "1-home"]).status, 2)
+    h.ok(toy, ["import", "--keep-stale"])
     assert.deepEqual(h.state().items.map((i) => [i.id, i.project, i.was ?? ""]), [
-      [1, "sfc-integration", ""],
+      [1, "toy-shop-online", ""],
       [2, "ai-config", "ai-config#1"],
     ])
   } finally {
@@ -418,18 +418,18 @@ test("migration, per repo: a read says the repo's 0.4 board isn't in; the first 
 test("migration: when another repo writes first, the store starts with every 0.4 board on the machine (biggest first, stale left out), so no repo's ids are taken", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
     const tool = h.repo("herdr-job-board")
-    legacy(sfc, [{ id: 1, title: "sfc one" }, { id: 2, title: "Review", column: "doing", job: "fix-a", report: join(sfc, "r.json") }], 3)
+    legacy(toy, [{ id: 1, title: "toy one" }, { id: 2, title: "Review", column: "doing", job: "fix-a", report: join(toy, "r.json") }], 3)
     legacy(ai, [{ id: 1, title: "fix-x", column: "waiting", report: "/tmp/job-scripts-gone-xyz/r.json", since: "2026-10-13T09:00:00.000Z" }])
     // herdr-job-board's first write: both boards come in first; its card gets the next id.
     assert.match(h.ok(tool, ["add", "todo", "Plan"]), /^added 3 /)
-    assert.deepEqual(h.state().items.map((i) => [i.id, i.project]), [[1, "sfc-integration"], [2, "sfc-integration"], [3, "herdr-job-board"]])
-    assert.deepEqual(h.state().imports.map((e) => [e.project, e.left_out]), [["sfc-integration", []], ["ai-config", [1]]], "the stale test card is left out")
+    assert.deepEqual(h.state().items.map((i) => [i.id, i.project]), [[1, "toy-shop-online"], [2, "toy-shop-online"], [3, "herdr-job-board"]])
+    assert.deepEqual(h.state().imports.map((e) => [e.project, e.left_out]), [["toy-shop-online", []], ["ai-config", [1]]], "the stale test card is left out")
     // The wait script's job-report finds the 0.4 Doing card: no duplicate.
-    writeFileSync(join(sfc, "r.json"), JSON.stringify({ status: "done", summary: "ok" }))
-    assert.equal(h.ok(sfc, ["job-report", "fix-a", join(sfc, "r.json"), "--if-final"]).trim(), "2 → done: Review")
+    writeFileSync(join(toy, "r.json"), JSON.stringify({ status: "done", summary: "ok" }))
+    assert.equal(h.ok(toy, ["job-report", "fix-a", join(toy, "r.json"), "--if-final"]).trim(), "2 → done: Review")
     assert.equal(h.state().items.length, 3)
   } finally {
     h.done()
@@ -534,19 +534,19 @@ test("JOB_BOARD_FILE at a 0.4 board: read as v1 (its repo's project), written ba
 test("export --legacy writes a project's cards as a 0.4 board; a 0.4 reader takes it back (round trip)", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
-    h.ok(sfc, ["add", "waiting", "Approve", "--ask", "go?", "--option", "Go", "--allow-wording"])
+    h.ok(toy, ["add", "waiting", "Approve", "--ask", "go?", "--option", "Go", "--allow-wording"])
     h.ok(ai, ["add", "todo", "Other project"])
-    h.ok(sfc, ["add", "todo", "Second"])
-    const out = JSON.parse(h.ok(sfc, ["export", "--legacy"]))
+    h.ok(toy, ["add", "todo", "Second"])
+    const out = JSON.parse(h.ok(toy, ["export", "--legacy"]))
     assert.equal(out.version, 1)
     assert.equal(out.next_id, 4)
     assert.deepEqual(out.items.map((i) => [i.id, i.title]), [[1, "Approve"], [3, "Second"]])
     assert.ok(out.items.every((i) => !("project" in i) && !("origin" in i)))
     assert.deepEqual(out.items[0].options, [{ label: "Go" }])
-    assert.equal(JSON.parse(h.ok(sfc, ["export", "--legacy", "--project", "all"])).items.length, 3)
-    assert.equal(h.run(sfc, ["export"]).status, 2)
+    assert.equal(JSON.parse(h.ok(toy, ["export", "--legacy", "--project", "all"])).items.length, 3)
+    assert.equal(h.run(toy, ["export"]).status, 2)
     // Back: the exported file imported into an empty store gives the same cards.
     const copy = h.repo("roundtrip")
     writeFileSync(join(copy, ".git", "job-board.json"), JSON.stringify(out))
@@ -622,17 +622,17 @@ test("backups: the first write of a day keeps the board as it was (7 kept); rest
 test("job-start --worktree: the card goes to that worktree's repo, with the writer's workspace and owner", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const tool = h.repo("tool")
     const wt = join(h.base, "tool-wt-a")
     git(tool, "worktree", "add", "-q", wt, "-b", "feat/a")
     const fake = h.herdr([{ name: "coord", pane_id: "w4:p6", workspace_id: "w4" }])
-    h.ok(sfc, ["job-start", "tool-a", "--worktree", wt, "--title", "Tool: a"], h.inHerdr(fake))
+    h.ok(toy, ["job-start", "tool-a", "--worktree", wt, "--title", "Tool: a"], h.inHerdr(fake))
     assert.deepEqual([h.card(1).project, h.card(1).origin, h.card(1).workspace, h.card(1).job], ["tool", "w4:p6", "w4", "tool-a"])
-    // The same slug in sfc is another card; job-start from sfc finds its own (none) first.
-    h.ok(sfc, ["add", "todo", "sfc's tool-a", "--job", "tool-a"])
-    assert.match(h.ok(sfc, ["job-start", "tool-a"]), /^2 → doing/)
-    assert.equal(h.run(sfc, ["job-start", "x", "--worktree", join(h.base, "missing")]).status, 2)
+    // The same slug in toy is another card; job-start from toy finds its own (none) first.
+    h.ok(toy, ["add", "todo", "toy's tool-a", "--job", "tool-a"])
+    assert.match(h.ok(toy, ["job-start", "tool-a"]), /^2 → doing/)
+    assert.equal(h.run(toy, ["job-start", "x", "--worktree", join(h.base, "missing")]).status, 2)
   } finally {
     h.done()
   }
@@ -715,13 +715,13 @@ test("open and restart move a board pane started on a repo's 0.4 file to the one
 test("job-start and job-report by slug never take another project's card; the first group with the job open wins, so no duplicate and no stranded card", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
     const fake = h.herdr([{ name: "c1", pane_id: "w4:p6", workspace_id: "w4" }, { name: "c2", pane_id: "w4:p20", workspace_id: "w4" }, { name: "c3", pane_id: "wA:p1", workspace_id: "wA" }])
-    // F3: sfc's To do card "review"; the ai-config coordinator starts its own job "review".
-    h.ok(sfc, ["add", "todo", "Review the PR", "--job", "review"], h.inHerdr(fake))
+    // F3: toy's To do card "review"; the ai-config coordinator starts its own job "review".
+    h.ok(toy, ["add", "todo", "Review the PR", "--job", "review"], h.inHerdr(fake))
     assert.match(h.ok(ai, ["job-start", "review", "--title", "AI rules review"], h.inHerdr(fake, "wA:p1", "wA")), /^2 → doing: AI rules review/)
-    assert.deepEqual([h.card(1).column, h.card(1).title, h.card(1).workspace], ["todo", "Review the PR", "w4"], "sfc's card untouched")
+    assert.deepEqual([h.card(1).column, h.card(1).title, h.card(1).workspace], ["todo", "Review the PR", "w4"], "toy's card untouched")
     assert.equal(h.card(2).project, "ai-config")
     const report = join(ai, "r.json")
     writeFileSync(report, JSON.stringify({ status: "done", summary: "ok" }))
@@ -729,20 +729,20 @@ test("job-start and job-report by slug never take another project's card; the fi
     assert.equal(h.card(1).column, "todo")
 
     // F4a: pane w4:p20 has a Done "build" card; the project's To do "build" card belongs to w4:p6.
-    h.ok(sfc, ["add", "done", "Old build", "--job", "build"], h.inHerdr(fake, "w4:p20"))
-    h.ok(sfc, ["add", "todo", "Build again", "--job", "build"], h.inHerdr(fake))
-    assert.match(h.ok(sfc, ["job-start", "build"], h.inHerdr(fake, "w4:p20")), /^4 → doing: Build again/, "the open card, not a new one")
+    h.ok(toy, ["add", "done", "Old build", "--job", "build"], h.inHerdr(fake, "w4:p20"))
+    h.ok(toy, ["add", "todo", "Build again", "--job", "build"], h.inHerdr(fake))
+    assert.match(h.ok(toy, ["job-start", "build"], h.inHerdr(fake, "w4:p20")), /^4 → doing: Build again/, "the open card, not a new one")
     assert.equal(h.state().items.filter((i) => i.job === "build").length, 2)
 
     // F4b: w4:p20's own Done card used report R; w4:p6's card 6 runs the job again with R.
-    const R = join(sfc, "build-report.json")
-    h.ok(sfc, ["add", "todo", "Deploy", "--job", "deploy"], h.inHerdr(fake, "w4:p20"))
-    h.ok(sfc, ["job-start", "deploy", "--report", R], h.inHerdr(fake, "w4:p20"))
+    const R = join(toy, "build-report.json")
+    h.ok(toy, ["add", "todo", "Deploy", "--job", "deploy"], h.inHerdr(fake, "w4:p20"))
+    h.ok(toy, ["job-start", "deploy", "--report", R], h.inHerdr(fake, "w4:p20"))
     writeFileSync(R, JSON.stringify({ status: "done", summary: "deployed" }))
-    assert.match(h.ok(sfc, ["job-report", "deploy", R, "--if-final"], h.inHerdr(fake, "w4:p20")), /^5 → done/)
-    h.ok(sfc, ["add", "todo", "Deploy again", "--job", "deploy"], h.inHerdr(fake))
-    h.ok(sfc, ["job-start", "deploy", "--id", "6", "--report", R], h.inHerdr(fake, "w4:p20"))
-    assert.match(h.ok(sfc, ["job-report", "deploy", R, "--if-final"], h.inHerdr(fake, "w4:p20")), /^6 → done: Deploy again/)
+    assert.match(h.ok(toy, ["job-report", "deploy", R, "--if-final"], h.inHerdr(fake, "w4:p20")), /^5 → done/)
+    h.ok(toy, ["add", "todo", "Deploy again", "--job", "deploy"], h.inHerdr(fake))
+    h.ok(toy, ["job-start", "deploy", "--id", "6", "--report", R], h.inHerdr(fake, "w4:p20"))
+    assert.match(h.ok(toy, ["job-report", "deploy", R, "--if-final"], h.inHerdr(fake, "w4:p20")), /^6 → done: Deploy again/)
   } finally {
     h.done()
   }
@@ -751,27 +751,27 @@ test("job-start and job-report by slug never take another project's card; the fi
 test("restore takes only the store's backups; an import backup is merged with import, into its own repo; next_id never goes down", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
-    legacy(sfc, [{ id: 1, title: "one" }, { id: 2, title: "two" }])
-    h.ok(sfc, ["import"])
-    h.ok(sfc, ["rm", "2"])
-    h.ok(sfc, ["add", "todo", "three"], { JOB_BOARD_NOW: "2026-10-20T10:00:00Z" })
-    h.ok(sfc, ["add", "todo", "four"], { JOB_BOARD_NOW: "2026-10-20T10:00:00Z" })
-    const listed = h.ok(sfc, ["restore"])
+    const toy = h.repo("toy-shop-online")
+    legacy(toy, [{ id: 1, title: "one" }, { id: 2, title: "two" }])
+    h.ok(toy, ["import"])
+    h.ok(toy, ["rm", "2"])
+    h.ok(toy, ["add", "todo", "three"], { JOB_BOARD_NOW: "2026-10-20T10:00:00Z" })
+    h.ok(toy, ["add", "todo", "four"], { JOB_BOARD_NOW: "2026-10-20T10:00:00Z" })
+    const listed = h.ok(toy, ["restore"])
     assert.match(listed, /board-2026-10-20\.json/)
     assert.doesNotMatch(listed, /import-/, "import backups aren't restore's")
     const [dir] = readdirSync(join(h.store, "backups")).filter((f) => f.startsWith("import-"))
-    const importBackup = join(h.store, "backups", dir, "sfc-integration.json")
-    const r = h.run(sfc, ["restore", importBackup])
+    const importBackup = join(h.store, "backups", dir, "toy-shop-online.json")
+    const r = h.run(toy, ["restore", importBackup])
     assert.equal(r.status, 1)
-    assert.match(r.stderr, /is a 0\.4 board \(one repo's cards, e\.g\. what import kept\), not a backup of the one board; restore puts back only backups\/board-\*\.json\. To merge its cards in again: node .* import '.*sfc-integration\.json'/)
-    // The import backup merged in: card 2 comes back in sfc-integration, the rest are there already.
-    assert.match(h.ok(sfc, ["import", importBackup]), /→ {2}sfc-integration \(sfc\): 1 card, id kept \(2\), 1 already there/)
-    assert.deepEqual(h.state().items.map((i) => [i.id, i.project]), [[1, "sfc-integration"], [2, "sfc-integration"], [3, "sfc-integration"], [4, "sfc-integration"]])
+    assert.match(r.stderr, /is a 0\.4 board \(one repo's cards, e\.g\. what import kept\), not a backup of the one board; restore puts back only backups\/board-\*\.json\. To merge its cards in again: node .* import '.*toy-shop-online\.json'/)
+    // The import backup merged in: card 2 comes back in toy-shop-online, the rest are there already.
+    assert.match(h.ok(toy, ["import", importBackup]), /→ {2}toy-shop-online \(toy\): 1 card, id kept \(2\), 1 already there/)
+    assert.deepEqual(h.state().items.map((i) => [i.id, i.project]), [[1, "toy-shop-online"], [2, "toy-shop-online"], [3, "toy-shop-online"], [4, "toy-shop-online"]])
     assert.ok(existsSync(importBackup), "a backup is never renamed")
     // Restoring the day's backup (before cards 3 and 4): next_id stays 5.
-    h.ok(sfc, ["restore", "board-2026-10-20.json"], { JOB_BOARD_NOW: "2026-10-20T11:00:00Z" })
-    assert.match(h.ok(sfc, ["add", "todo", "five"], { JOB_BOARD_NOW: "2026-10-20T11:00:00Z" }), /^added 5 /)
+    h.ok(toy, ["restore", "board-2026-10-20.json"], { JOB_BOARD_NOW: "2026-10-20T11:00:00Z" })
+    assert.match(h.ok(toy, ["add", "todo", "five"], { JOB_BOARD_NOW: "2026-10-20T11:00:00Z" }), /^added 5 /)
   } finally {
     h.done()
   }
@@ -780,30 +780,30 @@ test("restore takes only the store's backups; an import backup is merged with im
 test("import again after a rollback: re-tagged, renumbered and archived cards are found, not added twice; reports are kept for imported and archived cards", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     h.repo("ai-config")
     const other = h.repo("other")
     h.ok(other, ["add", "todo", "other one"], { JOB_BOARD_NOW: "2026-10-01T10:00:00Z" })
     // A 0.4-era board, written through JOB_BOARD_FILE: a job report finished card 1 on 1 Oct.
-    const file = join(sfc, ".git", "job-board.json")
-    const R = join(sfc, "r.json")
+    const file = join(toy, ".git", "job-board.json")
+    const R = join(toy, "r.json")
     writeFileSync(R, JSON.stringify({ status: "done", summary: "built" }))
     const old = { JOB_BOARD_FILE: file, JOB_BOARD_NOW: "2026-10-01T10:00:00Z" }
-    h.ok(sfc, ["job-start", "build", "--title", "Login page: build", "--report", R], old)
-    h.ok(sfc, ["job-report", "build"], old)
-    h.ok(sfc, ["add", "todo", "two"], old)
-    h.ok(sfc, ["add", "todo", "three"], old)
+    h.ok(toy, ["job-start", "build", "--title", "Login page: build", "--report", R], old)
+    h.ok(toy, ["job-report", "build"], old)
+    h.ok(toy, ["add", "todo", "two"], old)
+    h.ok(toy, ["add", "todo", "three"], old)
     // Import on 19 Oct: id 1 is taken (other's), so build becomes 4 and is archived at once.
-    const first = h.ok(sfc, ["import", "--retag", "3=ai-config"])
-    assert.match(first, /renumbered \(the id was taken\): sfc-integration#1 → 4/)
+    const first = h.ok(toy, ["import", "--retag", "3=ai-config"])
+    assert.match(first, /renumbered \(the id was taken\): toy-shop-online#1 → 4/)
     assert.match(first, /^archive: 1 Done card older than 7 days goes to archive\//m)
-    assert.deepEqual(h.state().items.map((i) => [i.id, i.project]), [[1, "other"], [2, "sfc-integration"], [3, "ai-config"]])
+    assert.deepEqual(h.state().items.map((i) => [i.id, i.project]), [[1, "other"], [2, "toy-shop-online"], [3, "ai-config"]])
     // The same report again: archived, so no new card.
-    assert.match(h.ok(sfc, ["job-report", "build", R]), /^4 unchanged \(archived\)/)
+    assert.match(h.ok(toy, ["job-report", "build", R]), /^4 unchanged \(archived\)/)
     // Rollback (mv back), then forward again: nothing added twice.
-    spawnSync("mv", [join(sfc, ".git", "job-board.migrated.json"), file])
-    const again = h.ok(sfc, ["import"])
-    assert.match(again, /sfc-integration \(sfc\): 0 cards, 3 already there/)
+    spawnSync("mv", [join(toy, ".git", "job-board.migrated.json"), file])
+    const again = h.ok(toy, ["import"])
+    assert.match(again, /toy-shop-online \(toy\): 0 cards, 3 already there/)
     assert.equal(h.state().items.length, 3)
   } finally {
     h.done()
@@ -813,10 +813,10 @@ test("import again after a rollback: re-tagged, renumbered and archived cards ar
 test("the dry run shows the archive the import does, and its totals match the real run", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
-    legacy(sfc, [{ id: 1, title: "old done", column: "done", since: "2026-10-01T09:00:00.000Z" }, { id: 2, title: "open" }])
-    const dry = h.ok(sfc, ["import", "--dry-run"])
-    const real = h.ok(sfc, ["import"])
+    const toy = h.repo("toy-shop-online")
+    legacy(toy, [{ id: 1, title: "old done", column: "done", since: "2026-10-01T09:00:00.000Z" }, { id: 2, title: "open" }])
+    const dry = h.ok(toy, ["import", "--dry-run"])
+    const real = h.ok(toy, ["import"])
     const tail = (text) => text.split("\n").filter((l) => /^(archive|then|done):/.test(l)).map((l) => l.replace(/^(then|done):/, "x:"))
     assert.deepEqual(tail(dry), tail(real))
     assert.match(dry, /^archive: 1 Done card older than 7 days goes to archive\/ \(json --archive YYYY-MM shows them\)$/m)
@@ -829,19 +829,19 @@ test("the dry run shows the archive the import does, and its totals match the re
 test("job-start --id N --project P on one's own card runs it in P; retag gives an unowned card to the coordinator", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     h.repo("herdr-job-board")
     h.repo("ai-config")
     const fake = h.herdr([{ name: "c1", pane_id: "w4:p6", workspace_id: "w4" }])
-    h.ok(sfc, ["add", "todo", "Card"], h.inHerdr(fake))
-    assert.match(h.ok(sfc, ["job-start", "p2", "--id", "1", "--project", "herdr-job-board"], h.inHerdr(fake)), /^1 → doing/)
+    h.ok(toy, ["add", "todo", "Card"], h.inHerdr(fake))
+    assert.match(h.ok(toy, ["job-start", "p2", "--id", "1", "--project", "herdr-job-board"], h.inHerdr(fake)), /^1 → doing/)
     assert.equal(h.card(1).project, "herdr-job-board")
     // A card nobody owns (written from a plain shell), re-tagged by the coordinator: it may go on.
-    h.ok(sfc, ["add", "todo", "Unowned"])
+    h.ok(toy, ["add", "todo", "Unowned"])
     assert.equal(h.card(2).origin, "")
-    h.ok(sfc, ["retag", "2", "ai-config"], h.inHerdr(fake))
+    h.ok(toy, ["retag", "2", "ai-config"], h.inHerdr(fake))
     assert.equal(h.card(2).origin, "w4:p6")
-    h.ok(sfc, ["done", "2"], h.inHerdr(fake))
+    h.ok(toy, ["done", "2"], h.inHerdr(fake))
   } finally {
     h.done()
   }
@@ -867,34 +867,34 @@ test("a corrupt board is never backed up over the good ones; an archive line cut
   }
 })
 
-/** A repo whose jobs carry SFC_AGENT_ROLE (its .claude/job.json role_env), as sfc-integration's do. */
-function roleRepo(h, name = "sfc-integration") {
+/** A repo whose jobs carry TOY_AGENT_ROLE (its .claude/job.json role_env), as toy-shop-online's do. */
+function roleRepo(h, name = "toy-shop-online") {
   const dir = h.repo(name)
   mkdirSync(join(dir, ".claude"))
-  writeFileSync(join(dir, ".claude", "job.json"), JSON.stringify({ role_env: "SFC_AGENT_ROLE" }))
+  writeFileSync(join(dir, ".claude", "job.json"), JSON.stringify({ role_env: "TOY_AGENT_ROLE" }))
   return dir
 }
 
-test("roles: a worker known by its repo's role_env (SFC_AGENT_ROLE) never brings boards in, owns, takes over or becomes front; the hook leaves it alone", async () => {
+test("roles: a worker known by its repo's role_env (TOY_AGENT_ROLE) never brings boards in, owns, takes over or becomes front; the hook leaves it alone", async () => {
   const { handle } = await import("../hooks/board-hook.mjs")
   const h = home()
   try {
-    const sfc = roleRepo(h)
-    const wt = join(h.base, "sfc-integration-wt-a")
-    git(sfc, "worktree", "add", "-q", wt, "-b", "feat/a")
-    legacy(sfc, [{ id: 1, title: "one", column: "waiting" }, { id: 2, title: "two" }])
-    const fake = h.herdr([{ name: "sfc-a", pane_id: "w4:p51", workspace_id: "w4" }])
-    const worker = h.inHerdr(fake, "w4:p51", "w4", { SFC_AGENT_ROLE: "worker" })
+    const toy = roleRepo(h)
+    const wt = join(h.base, "toy-shop-online-wt-a")
+    git(toy, "worktree", "add", "-q", wt, "-b", "feat/a")
+    legacy(toy, [{ id: 1, title: "one", column: "waiting" }, { id: 2, title: "two" }])
+    const fake = h.herdr([{ name: "toy-a", pane_id: "w4:p51", workspace_id: "w4" }])
+    const worker = h.inHerdr(fake, "w4:p51", "w4", { TOY_AGENT_ROLE: "worker" })
     // From the worktree (no job.json there: the repo's is read too), and from the repo.
-    for (const dir of [wt, sfc]) {
+    for (const dir of [wt, toy]) {
       const r = h.run(dir, ["add", "todo", "x"], worker)
       assert.equal(r.status, 1, r.stderr)
       assert.match(r.stderr, /isn't on the one board yet, and a worker doesn't bring it in; nothing was changed/)
     }
     assert.ok(!existsSync(h.file))
     // The coordinator (w4:p6, gone later) brings it in and owns the cards.
-    h.ok(sfc, ["ls"], h.inHerdr(h.herdr([{ pane_id: "w4:p6" }])))
-    h.ok(sfc, ["add", "todo", "coordinator's"], h.inHerdr(h.herdr([{ pane_id: "w4:p6" }])))
+    h.ok(toy, ["ls"], h.inHerdr(h.herdr([{ pane_id: "w4:p6" }])))
+    h.ok(toy, ["add", "todo", "coordinator's"], h.inHerdr(h.herdr([{ pane_id: "w4:p6" }])))
     assert.deepEqual(h.state().items.map((i) => i.origin), ["w4:p6", "w4:p6", "w4:p6"])
     // The worker edits a card whose owner is gone: no takeover; its own card has no owner; never in coordinators.
     h.ok(wt, ["edit", "2", "--desc", "by the worker"], worker)
@@ -906,7 +906,7 @@ test("roles: a worker known by its repo's role_env (SFC_AGENT_ROLE) never brings
     assert.equal(h.run(wt, ["adopt", "1"], worker).status, 2)
     // The hook: nothing for that worker, even without --role-env.
     const input = { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: wt, prompt: "hi" }
-    assert.equal(handle(input, { HERDR_ENV: "1", HOME: h.base, SFC_AGENT_ROLE: "worker" }).stdout, "")
+    assert.equal(handle(input, { HERDR_ENV: "1", HOME: h.base, TOY_AGENT_ROLE: "worker" }).stdout, "")
     assert.notEqual(handle(input, { HERDR_ENV: "1", HOME: h.base }).stdout, "")
   } finally {
     h.done()
@@ -1023,26 +1023,26 @@ test("after a write brought the boards in, the coordinator's steps still work: i
   const { handle } = await import("../hooks/board-hook.mjs")
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     h.repo("herdr-job-board")
-    legacy(sfc, [{ id: 7, title: "3CX certificate: renew" }, { id: 9, title: "Job board 0.5.0: plan", column: "doing" }])
+    legacy(toy, [{ id: 7, title: "PBX certificate: renew" }, { id: 9, title: "Job board 0.5.0: plan", column: "doing" }])
     // A wait script's job-report (output dropped) brings it in.
-    spawnSync(process.execPath, [BOARD, "job-report", "x", join(sfc, "none.json"), "--if-final"], { cwd: sfc, env: h.envFor(), encoding: "utf8" })
+    spawnSync(process.execPath, [BOARD, "job-report", "x", join(toy, "none.json"), "--if-final"], { cwd: toy, env: h.envFor(), encoding: "utf8" })
     assert.equal(h.state().imports[0].seen, false)
-    const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: sfc, prompt: "hi" }
-    assert.match(JSON.parse(handle(prompt, { HERDR_ENV: "1", HOME: h.base }).stdout).hookSpecificOutput.additionalContext, /^Job board: 0\.4 boards were brought in by themselves \(sfc-integration: 2 cards\)\. Look and re-tag: /)
-    const pane = spawnSync(process.execPath, [PANE, "--once", "--width", "120", "--height", "20"], { cwd: sfc, env: h.envFor(), encoding: "utf8" })
+    const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: toy, prompt: "hi" }
+    assert.match(JSON.parse(handle(prompt, { HERDR_ENV: "1", HOME: h.base }).stdout).hookSpecificOutput.additionalContext, /^Job board: 0\.4 boards were brought in by themselves \(toy-shop-online: 2 cards\)\. Look and re-tag: /)
+    const pane = spawnSync(process.execPath, [PANE, "--once", "--width", "120", "--height", "20"], { cwd: toy, env: h.envFor(), encoding: "utf8" })
     assert.match(words(pane.stdout), /0\.4 boards were brought in by themselves/)
-    const dry = h.ok(sfc, ["import", "--dry-run"])
+    const dry = h.ok(toy, ["import", "--dry-run"])
     assert.match(dry, /^import: nothing left to bring in; brought in automatically on /)
-    assert.match(dry, /sfc-integration\/\.git\/job-board\.json {2}→ {2}sfc-integration: 2 cards$/m)
+    assert.match(dry, /toy-shop-online\/\.git\/job-board\.json {2}→ {2}toy-shop-online: 2 cards$/m)
     assert.match(dry, /^re-tag \(suggested from titles and running jobs; apply with --retag 9=herdr-job-board\):$/m)
     assert.equal(h.state().imports[0].seen, false, "a dry run marks nothing")
-    assert.match(h.ok(sfc, ["import", "--retag", "9=herdr-job-board,7=home"]), /^re-tagged: 9→herdr-job-board 7→home$/m)
+    assert.match(h.ok(toy, ["import", "--retag", "9=herdr-job-board,7=home"]), /^re-tagged: 9→herdr-job-board 7→home$/m)
     assert.deepEqual(h.state().items.map((i) => [i.id, i.project]), [[7, "home"], [9, "herdr-job-board"]])
     assert.equal(h.state().imports[0].seen, true)
     assert.doesNotMatch(handle(prompt, { HERDR_ENV: "1", HOME: h.base }).stdout, /brought in by themselves/)
-    assert.equal(h.run(sfc, ["import", "--retag", "1=home"]).status, 2, "only the imported cards")
+    assert.equal(h.run(toy, ["import", "--retag", "1=home"]).status, 2, "only the imported cards")
   } finally {
     h.done()
   }
@@ -1079,11 +1079,11 @@ test("a renumbered card that comes back through export --legacy isn't added twic
 test("small points: front show is a read; the migration says 'weren't' for several boards; the test guard refuses a HOME that holds the real home", () => {
   const h = home()
   try {
-    const sfc = roleRepo(h)
+    const toy = roleRepo(h)
     const ai = h.repo("ai-config")
-    legacy(sfc, [{ id: 1, title: "one" }])
+    legacy(toy, [{ id: 1, title: "one" }])
     legacy(ai, [{ id: 2, title: "two" }])
-    const r = h.run(sfc, ["front", "show"], { SFC_AGENT_ROLE: "worker" })
+    const r = h.run(toy, ["front", "show"], { TOY_AGENT_ROLE: "worker" })
     assert.equal(r.status, 0, r.stderr)
     assert.match(h.run(h.repo("third"), ["add", "todo", "x"]).stderr, /^board: the 0\.4 boards on this machine \(.*\) weren't on the one board yet: brought in first/m)
     const g = spawnSync(process.execPath, ["--input-type=module", "-e", `import ${JSON.stringify(new URL("./guard.mjs", import.meta.url).href)}`], { env: { ...process.env, HOME: "/" }, encoding: "utf8" })
@@ -1126,13 +1126,13 @@ test("write gate, end to end: the installed clone at 0.5.0 writes outside Herdr 
   }
 })
 
-test("cross-repo workers: SFC_AGENT_ROLE=worker in a repo whose job.json names another variable (or none) is still a worker; migrate honours --worktree", () => {
+test("cross-repo workers: TOY_AGENT_ROLE=worker in a repo whose job.json names another variable (or none) is still a worker; migrate honours --worktree", () => {
   const h = home()
   try {
     const tool = h.repo("herdr-job-board")
     const fake = h.herdr([{ name: "coord", pane_id: "w4:p6", workspace_id: "w4" }, { name: "board-v5", pane_id: "w4:p51", workspace_id: "w4" }])
     const coordinator = h.inHerdr(fake)
-    const worker = h.inHerdr(fake, "w4:p51", "w4", { SFC_AGENT_ROLE: "worker" })
+    const worker = h.inHerdr(fake, "w4:p51", "w4", { TOY_AGENT_ROLE: "worker" })
     h.ok(tool, ["add", "todo", "coordinator's card"], coordinator)
     h.ok(tool, ["add", "todo", "worker's card"], worker)
     assert.deepEqual(h.state().items.map((i) => i.origin), ["w4:p6", ""])
@@ -1140,7 +1140,7 @@ test("cross-repo workers: SFC_AGENT_ROLE=worker in a repo whose job.json names a
     assert.equal(h.run(tool, ["front"], worker).status, 2)
     assert.equal(h.run(tool, ["adopt", "1"], worker).status, 2)
     // An owner that is gone: the worker's edit doesn't take the card.
-    h.ok(tool, ["edit", "1", "--desc", "x"], h.inHerdr(h.herdr([{ pane_id: "w4:p51" }]), "w4:p51", "w4", { SFC_AGENT_ROLE: "worker" }))
+    h.ok(tool, ["edit", "1", "--desc", "x"], h.inHerdr(h.herdr([{ pane_id: "w4:p51" }]), "w4:p51", "w4", { TOY_AGENT_ROLE: "worker" }))
     assert.equal(h.card(1).origin, "w4:p6")
     // Any *_AGENT_ROLE; "coordinator" is not a worker.
     h.ok(tool, ["add", "todo", "a coordinator by role"], h.inHerdr(fake, "w4:p52", "w4", { OTHER_AGENT_ROLE: "coordinator" }))
@@ -1149,16 +1149,16 @@ test("cross-repo workers: SFC_AGENT_ROLE=worker in a repo whose job.json names a
     // migrate with --worktree: the worktree's repo names JOB_ROLE (not *_AGENT_ROLE); the worker runs from a plain folder.
     const h2 = home()
     try {
-      const sfc = h2.repo("sfc")
-      mkdirSync(join(sfc, ".claude"))
-      writeFileSync(join(sfc, ".claude", "job.json"), JSON.stringify({ role_env: "JOB_ROLE" }))
-      legacy(sfc, [{ id: 1, title: "one" }])
+      const toy = h2.repo("toy")
+      mkdirSync(join(toy, ".claude"))
+      writeFileSync(join(toy, ".claude", "job.json"), JSON.stringify({ role_env: "JOB_ROLE" }))
+      legacy(toy, [{ id: 1, title: "one" }])
       const plain = join(h2.base, "plain")
       mkdirSync(plain)
-      const r = h2.run(plain, ["job-start", "x", "--worktree", sfc], h2.inHerdr(h2.herdr([]), "w4:p51", "w4", { JOB_ROLE: "worker" }))
+      const r = h2.run(plain, ["job-start", "x", "--worktree", toy], h2.inHerdr(h2.herdr([]), "w4:p51", "w4", { JOB_ROLE: "worker" }))
       assert.equal(r.status, 1, r.stderr)
       assert.match(r.stderr, /on the one board yet, and a worker doesn't bring it in; nothing was changed/)
-      assert.ok(!existsSync(h2.file) && existsSync(join(sfc, ".git", "job-board.json")))
+      assert.ok(!existsSync(h2.file) && existsSync(join(toy, ".git", "job-board.json")))
     } finally {
       h2.done()
     }
@@ -1170,12 +1170,12 @@ test("cross-repo workers: SFC_AGENT_ROLE=worker in a repo whose job.json names a
 test("rollback: the import records the exact name it gave the 0.4 file (a leftover job-board.migrated.json is never mistaken for it); moving that back restores the board as it was", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
-    const leftover = join(sfc, ".git", "job-board.migrated.json")
+    const toy = h.repo("toy-shop-online")
+    const leftover = join(toy, ".git", "job-board.migrated.json")
     writeFileSync(leftover, JSON.stringify({ version: 1, next_id: 2, items: [{ id: 1, title: "an old copy", column: "todo" }] }))
-    const file = legacy(sfc, [{ id: 1, title: "one" }, { id: 7, title: "seven" }], 9)
+    const file = legacy(toy, [{ id: 1, title: "one" }, { id: 7, title: "seven" }], 9)
     const original = readFileSync(file, "utf8")
-    const out = h.ok(sfc, ["import"])
+    const out = h.ok(toy, ["import"])
     const renamed = h.state().imports[0].renamed
     assert.match(renamed, /\/job-board\.migrated-\d{8}-\d{6}\.json$/, "not the leftover's name")
     assert.match(out, new RegExp(`→ ${renamed.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`, "m"), "the name printed")
@@ -1185,7 +1185,7 @@ test("rollback: the import records the exact name it gave the 0.4 file (a leftov
     renameSync(renamed, file)
     assert.equal(readFileSync(file, "utf8"), original)
     // Or the cards as they are now, as a 0.4 board.
-    const exported = JSON.parse(h.ok(sfc, ["export", "--legacy"]))
+    const exported = JSON.parse(h.ok(toy, ["export", "--legacy"]))
     assert.deepEqual(exported.items.map((i) => [i.id, i.title]), [[1, "one"], [7, "seven"]])
   } finally {
     h.done()

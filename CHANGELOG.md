@@ -103,6 +103,8 @@ press of a merge button runs the work itself.
   only when the label is short (12 cells at most), else it starts where the line does.
 - **Notes written as objects** show their values (`host: w4; cards: 3`), not "(not text)"; so do
   findings and checks.
+- **Neutral example names** in the README, the 0.5.0 runbook, comments and tests. The 0.5.0 plan is
+  removed: the README describes the design as built.
 
 ## 0.19.0 · unreleased
 
@@ -202,7 +204,7 @@ text, `get` for one card, and a press that takes its card off Waiting at once.
   row's description no longer starts with the project's full name: its tag is on the row.
 - **Secret screen**: a passphrase in capitals (`XKCDHORSEBATTERYSTAPLE`), a password with a
   version inside it (`Hunt3.14-love`) and 8 to 12 hex after a secret's key (`deadbeef42`) are
-  refused again. Still fine: git's short hash (7 hex) and a full one, versions (`fw8.5.1s024`,
+  refused again. Still fine: git's short hash (7 hex) and a full one, versions (`fw4.2.1s007`,
   `v2.0.0-rc.1`, `1.0.0+build.5`), variable names (`DEPLOY_KEY`, `DEPLOYTOKEN`), and AWS's
   example key after a key name. The version check reads each value one way, in linear time.
 - README (commands, Came from, answers, status lines, writing cards), help, agent guide.
@@ -576,12 +578,12 @@ never reaches the board.
   to fix production" (the job's `needs_user`, copied into the ask by `job-report`), two Waiting
   cards had a question and no buttons until the user asked where the suggested answer was, and
   a job's summary "PR #83 (build 674)" showed in the card's details. Before that: "58, merge it"
-  as an approval phrase, labels like `Go` / `Only SFC + RNM` / `Hold`, and a description full
+  as an approval phrase, labels like `Go` / `Only TOY + RNP` / `Hold`, and a description full
   of "#161 (7f96574, build 378)".
 - **The check** (`cardWording`): in the title, description, ask and button labels, no PR
   numbers (`PR #83`, `pull request 12`), `#<digits>`, `build <digits>`, commit hashes (7 to 40
   hex characters with a digit and a letter), approvals keyed by a number (`58, merge it`) or
-  version strings (`0.7.0`, `v8.5.1`; not a 4-part address). Links and card numbers
+  version strings (`0.7.0`, `v4.2.1`; not a 4-part address). Links and card numbers
   (`card 373`, `card #373`) are fine. A Waiting card with an ask has 2 to 4 buttons, one
   suggested. A label is two words or more, without `+`, `/`, `&`, `next` / `then` /
   `continue`, a step number, an option letter (`Only A and C`) or a code (`1P`, `M3`).
@@ -888,7 +890,7 @@ A parent and the cards made for it now read as one group, in words.
   details.
 - **Words, not numbers**: the parent's state says `waiting on 2` (how many are drawn under it); an
   open card and the details say `Waiting on: Badge and chart fixes, Phone alerts move`. A child
-  says `for Node health` (with `(sfc, done)` when the parent is another project's or Done; `for a
+  says `for Node health` (with `(toy, done)` when the parent is another project's or Done; `for a
   card no longer on the board` when it was archived), and its row `↳ for Node health: …`. A ready
   parent says `Badge and chart fixes and Phone alerts move are done`. The CLI's own lines (`added
   … · for #231 …`, the reminder hook) and `json` keep their ids.

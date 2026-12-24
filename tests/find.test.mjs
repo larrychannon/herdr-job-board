@@ -23,7 +23,7 @@ function setup() {
     spawnSync("git", ["-C", dir, "init", "-q"])
     return dir
   }
-  const sfc = repo("sfc-integration")
+  const toy = repo("toy-shop-online")
   const ai = repo("ai-config")
   const store = join(root, "store")
   const env = (now) => ({ ...process.env, HERDR_ENV: "0", JOB_BOARD_FILE: "", JOB_BOARD_HOME: store, HOME: root, JOB_BOARD_NOW: now, TZ: "UTC", NO_COLOR: "1" })
@@ -33,43 +33,43 @@ function setup() {
     assert.equal(r.status, 0, `board ${args.join(" ")}: ${r.stderr}`)
     return r.stdout
   }
-  return { root, sfc, ai, store, run, ok, done: () => rmSync(root, { recursive: true, force: true }) }
+  return { root, toy, ai, store, run, ok, done: () => rmSync(root, { recursive: true, force: true }) }
 }
 
 test("find: every project's cards, Done and archived too, most words first; the column, project, parent and matching line; exit 1 for none", () => {
   const t = setup()
   try {
     const D = "2026-11-03T16:00:00Z"
-    t.ok(t.sfc, D, "add", "doing", "Peplink SNMP questions: answer them", "--desc", "Five questions from Peplink about the nodes.")
-    t.ok(t.sfc, D, "add", "todo", "SNMP walk on LON-021: check", "--parent", "1", "--desc", "Walked LON-021 with snmpwalk; the node answers v2c only.\nNothing else changed.")
-    t.ok(t.sfc, D, "add", "todo", "Node health page: build", "--desc", "The node panel.")
+    t.ok(t.toy, D, "add", "doing", "Contoso SNMP questions: answer them", "--desc", "Five questions from Contoso about the nodes.")
+    t.ok(t.toy, D, "add", "todo", "SNMP walk on ELM-014: check", "--parent", "1", "--desc", "Walked ELM-014 with snmpwalk; the node answers v2c only.\nNothing else changed.")
+    t.ok(t.toy, D, "add", "todo", "Node health page: build", "--desc", "The node panel.")
     t.ok(t.ai, D, "add", "todo", "Guard update: install", "--desc", "Nothing about SNMP here.\nNow: waiting for the snmpwalk docs")
     // A job report's summary is searched too, and a secret in it never shows.
     const report = join(t.root, "report.json")
-    writeFileSync(report, JSON.stringify({ status: "done", summary: "Ran snmpwalk against the sfc node pool.", notes: [["pass", "word: Xk29", "fLq8w snmpwalk"].join("")] }))
-    t.ok(t.sfc, D, "job-start", "snmp-docs", "--title", "SNMP docs: write", "--report", report, "--desc", "Docs.")
-    t.ok(t.sfc, D, "done", "2")
+    writeFileSync(report, JSON.stringify({ status: "done", summary: "Ran snmpwalk against the toy node pool.", notes: [["pass", "word: Xk29", "fLq8w snmpwalk"].join("")] }))
+    t.ok(t.toy, D, "job-start", "snmp-docs", "--title", "SNMP docs: write", "--report", report, "--desc", "Docs.")
+    t.ok(t.toy, D, "done", "2")
     // An archived month (cards older than 7 days move there).
     mkdirSync(join(t.store, "archive"), { recursive: true })
-    const sfcProject = JSON.parse(readFileSync(join(t.store, "board.json"), "utf8")).items[0].project
-    writeFileSync(join(t.store, "archive", "2026-10.jsonl"), `${JSON.stringify({ id: 99, project: sfcProject, title: "Old snmpwalk test on the sfc node", desc: "From October.", column: "done", since: "2026-10-01T10:00:00Z", updated: "2026-10-01T10:00:00Z" })}\n`)
+    const toyProject = JSON.parse(readFileSync(join(t.store, "board.json"), "utf8")).items[0].project
+    writeFileSync(join(t.store, "archive", "2026-10.jsonl"), `${JSON.stringify({ id: 99, project: toyProject, title: "Old snmpwalk test on the toy node", desc: "From October.", column: "done", since: "2026-10-01T10:00:00Z", updated: "2026-10-01T10:00:00Z" })}\n`)
     const before = readFileSync(join(t.store, "board.json"), "utf8")
 
     // From another project's folder: every project's cards.
-    const out = t.ok(t.ai, "2026-11-04T16:05:00Z", "find", "snmpwalk", "sfc", "node")
+    const out = t.ok(t.ai, "2026-11-04T16:05:00Z", "find", "snmpwalk", "toy", "node")
     const lines = out.trimEnd().split("\n")
     const heads = lines.filter((l) => l.startsWith("#"))
-    assert.match(heads[0], /^#5 · doing · sfc · SNMP docs: write {2}\[3 of 3 words\]$/)
-    assert.match(heads[1], /^#2 \(1-check\) · done Tue 16:00 · sfc · for #1 Peplink SNMP questions · SNMP walk on LON-021: check {2}\[3 of 3 words\]$/)
-    assert.match(heads[2], /^#99 · done 1 Oct 10:00, archived · sfc · Old snmpwalk test on the sfc node {2}\[3 of 3 words\]$/)
-    assert.match(out, /^#5 [^\n]*\n {4}report: Ran snmpwalk against the sfc node pool\.$/m)
-    assert.match(out, /^#2 [^\n]*\n {4}description: Walked LON-021 with snmpwalk; the node answers v2c only\.$/m)
+    assert.match(heads[0], /^#5 · doing · toy · SNMP docs: write {2}\[3 of 3 words\]$/)
+    assert.match(heads[1], /^#2 \(1-check\) · done Tue 16:00 · toy · for #1 Contoso SNMP questions · SNMP walk on ELM-014: check {2}\[3 of 3 words\]$/)
+    assert.match(heads[2], /^#99 · done 1 Oct 10:00, archived · toy · Old snmpwalk test on the toy node {2}\[3 of 3 words\]$/)
+    assert.match(out, /^#5 [^\n]*\n {4}report: Ran snmpwalk against the toy node pool\.$/m)
+    assert.match(out, /^#2 [^\n]*\n {4}description: Walked ELM-014 with snmpwalk; the node answers v2c only\.$/m)
     assert.match(out, /^#4 · to do · ai · Guard update: install {2}\[1 of 3 words\]\n {4}status line: waiting for the snmpwalk docs$/m)
     assert.doesNotMatch(out, /Xk29fLq8w/)
     // At a word's start only: "node" is not in "anode"; any case.
     assert.deepEqual(findCards([{ id: 1, title: "an anode test" }, { id: 2, title: "NODE list" }], ["node"]).map((h) => h.item.id), [2])
     // --project narrows it; nothing found: exit 1, said.
-    assert.doesNotMatch(t.ok(t.ai, "2026-11-04T16:05:00Z", "find", "snmpwalk", "--project", "sfc-integration"), /^#4 /m)
+    assert.doesNotMatch(t.ok(t.ai, "2026-11-04T16:05:00Z", "find", "snmpwalk", "--project", "toy-shop-online"), /^#4 /m)
     const none = t.run(t.ai, "2026-11-04T16:05:00Z", "find", "kubernetes")
     assert.equal(none.status, 1)
     assert.match(none.stdout, /^no card has this word: kubernetes$/m)
@@ -87,7 +87,7 @@ test("find: a line with a secret is hidden whole, even when the part shown would
     const token = ["gh", "p_", "Ab3dE6gH9jKm2nP5qR8sT1vW4yZ7aC0eF3hJ6kL"].join("")
     const report = join(t.root, "report.json")
     writeFileSync(report, JSON.stringify({ status: "done", summary: `snmpwalk ${"x".repeat(70)} ${token} rotated` }))
-    t.ok(t.sfc, "2026-11-03T16:00:00Z", "job-start", "snmp-docs", "--title", "SNMP docs: write", "--report", report, "--desc", "Docs.")
+    t.ok(t.toy, "2026-11-03T16:00:00Z", "job-start", "snmp-docs", "--title", "SNMP docs: write", "--report", report, "--desc", "Docs.")
     // An archived card from before the screen, with one in its title.
     mkdirSync(join(t.store, "archive"), { recursive: true })
     // Its child: the parent's title, shown after "for #50", is screened whole too.
@@ -121,7 +121,7 @@ test("find: a report's needs and notes written as objects are searched as the ca
   try {
     const report = join(t.root, "report.json")
     writeFileSync(report, JSON.stringify({ status: "done", summary: "All good.", needs_user: [{ question: "Should the zebrafish migration run tonight?" }], notes: [{ text: "The quokka cache was cleared." }, { odd: 1 }] }))
-    t.ok(t.sfc, "2026-11-03T16:00:00Z", "job-start", "snmp-docs", "--title", "SNMP docs: write", "--report", report, "--desc", "Docs.")
+    t.ok(t.toy, "2026-11-03T16:00:00Z", "job-start", "snmp-docs", "--title", "SNMP docs: write", "--report", report, "--desc", "Docs.")
     assert.match(t.ok(t.ai, "2026-11-04T16:05:00Z", "find", "zebrafish"), /^ {4}report: Should the zebrafish migration run tonight\?$/m)
     assert.match(t.ok(t.ai, "2026-11-04T16:05:00Z", "find", "quokka"), /^ {4}report: The quokka cache was cleared\.$/m)
     // An entry with no text field isn't searched as "(not text)".

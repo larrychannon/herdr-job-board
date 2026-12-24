@@ -24,8 +24,8 @@ function board({ waiting = 4, doing = 1, todo = 8, done = 2 } = {}) {
     "Telegram bot token leaked in a screenshot: replace it now, before anyone else sees it and uses it",
     "SNMP stats follow-ups (from #142 re-check)",
     "全形ＡＢＣ and ｶﾀｶﾅ half-width kana",
-    "Redis / AC: parked until a real SFC node reports via AC",
-    "3CX SSL certificate: renew before ~25 Oct 2026",
+    "Redis / HQ: parked until a real TOY node reports via HQ",
+    "PBX SSL certificate: renew before ~25 Oct 2026",
   ]
   const t = (i) => titles[i % titles.length]
   for (let i = 0; i < waiting; i++) {

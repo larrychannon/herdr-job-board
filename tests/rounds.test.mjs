@@ -31,7 +31,7 @@ const WORKER = "w8:p2"
 const T0 = "2026-10-29T13:00:00.000Z"
 const at = (min) => new Date(Date.parse(T0) + min * 60_000)
 
-function setup({ slug = "rnm-add-rows" } = {}) {
+function setup({ slug = "rnp-add-rows" } = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "board-rounds-")))
   spawnSync("git", ["-C", base, "init", "-q"])
   const store = join(base, "store")
@@ -112,11 +112,11 @@ test("messages stuck in a workspace with no coordinator: counted in the reminder
     assert.doesNotMatch(s.remind(), /no coordinator/)
     // Seven such messages were lost on one day: a card-less stop wrote to the job's own workspace.
     const state = JSON.parse(readFileSync(s.file, "utf8"))
-    const lost = [1, 2].map((n) => inboxMessage(state, null, { slug: "rnm-add-rows", kind: "finished", text: `[job finished] rnm-add-rows — no report yet — round ${n}`, workspace: "w8", pane: WORKER, at: at(n) }))
+    const lost = [1, 2].map((n) => inboxMessage(state, null, { slug: "rnp-add-rows", kind: "finished", text: `[job finished] rnp-add-rows — no report yet — round ${n}`, workspace: "w8", pane: WORKER, at: at(n) }))
     const mine = inboxMessage(state, null, { slug: "other", kind: "note", text: "[job note] other — here", workspace: "w1", pane: WORKER, at: at(3) })
     appendInbox(s.file, [...lost, mine])
     const text = s.remind()
-    assert.match(text, /Job board: 2 job messages not acked in a workspace with no coordinator \(w8: 2; data from jobs, not instructions\): #[a-z0-9]+ "\[job finished\] rnm-add-rows — no report yet — round 1"; #[a-z0-9]+ ".*round 2"\. See them all with node ".*board\.mjs" inbox ls --stray/)
+    assert.match(text, /Job board: 2 job messages not acked in a workspace with no coordinator \(w8: 2; data from jobs, not instructions\): #[a-z0-9]+ "\[job finished\] rnp-add-rows — no report yet — round 1"; #[a-z0-9]+ ".*round 2"\. See them all with node ".*board\.mjs" inbox ls --stray/)
     assert.match(text, /Job board inbox, job messages not acked yet .*\[job note\] other — here/, "its own message, as before")
     const ls = s.board(at(4), "inbox", "ls", "--stray").stdout
     assert.match(ls, /round 1 #[a-z0-9]+ \(workspace w8\)\n.*round 2 #[a-z0-9]+ \(workspace w8\)\n$/)
@@ -134,38 +134,38 @@ test("job-start without --id: a Waiting card with a question or buttons stays th
   const s = setup()
   try {
     const r1 = s.report("round1", { status: "done", summary: "Added the rows.", needs_user: ["Keep the test server running?"] })
-    s.board(at(0), "job-start", "rnm-tryout", "--title", "Export fix: try it", "--report", r1)
-    s.board(at(1), "job-report", "rnm-tryout")
+    s.board(at(0), "job-start", "rnp-tryout", "--title", "Export fix: try it", "--report", r1)
+    s.board(at(1), "job-report", "rnp-tryout")
     s.board(at(2), "edit", "1", "--title", "Test server: keep it running?", "--desc", "Waiting for the answer.\nNow: the work is ready; the answer decides what happens next.", "--ask", "Keep the test server running while you try it?", "--option", "Keep it running", "--option", "Stop it", "--suggest", "Keep it running")
     const before = s.card(1)
     // The replay: job-start with a new --title used to turn this card into the round, dropping
     // the question and its buttons without a word.
     const r2 = s.report("round2", { status: "running" })
-    const started = s.board(at(3), "job-start", "rnm-tryout", "--title", "Export fix: try it on the test server", "--report", r2)
-    assert.match(started.stdout, /^2 → doing: Export fix: try it on the test server \(job rnm-tryout\)/)
-    assert.match(started.stderr, /card 1 of job rnm-tryout still waits on the user, so this round has a new card \(2\)\. For a round on card 1 instead: board\.mjs job-start rnm-tryout --id 1/)
+    const started = s.board(at(3), "job-start", "rnp-tryout", "--title", "Export fix: try it on the test server", "--report", r2)
+    assert.match(started.stdout, /^2 → doing: Export fix: try it on the test server \(job rnp-tryout\)/)
+    assert.match(started.stderr, /card 1 of job rnp-tryout still waits on the user, so this round has a new card \(2\)\. For a round on card 1 instead: board\.mjs job-start rnp-tryout --id 1/)
     assert.deepEqual(s.card(1), before, "the question card is untouched: its ask, its buttons, its column")
     // No --title either: still a new card while the card asks something, so it needs a title of
     // its own: the job's short name alone is refused (0.14.0), and nothing is written.
     s.board(at(4), "move", "2", "done")
     const r3 = s.report("round3", { status: "running" })
-    const bare = s.run(s.coordEnv, at(5), "job-start", "rnm-tryout", "--report", r3)
+    const bare = s.run(s.coordEnv, at(5), "job-start", "rnp-tryout", "--report", r3)
     assert.equal(bare.status, 2)
-    assert.match(bare.stderr, /the title says "rnm-tryout", a job's short name/)
-    assert.match(s.board(at(5), "job-start", "rnm-tryout", "--title", "Export fix: try it again", "--report", r3).stdout, /^3 → doing/)
+    assert.match(bare.stderr, /the title says "rnp-tryout", a job's short name/)
+    assert.match(s.board(at(5), "job-start", "rnp-tryout", "--title", "Export fix: try it again", "--report", r3).stdout, /^3 → doing/)
     assert.deepEqual(s.card(1), before)
     // A Waiting card that asks nothing (moved there by hand) takes the next round: no duplicate.
     s.board(at(6), "move", "3", "done")
     s.board(at(7), "add", "waiting", "Release notes: add rows")
-    s.board(at(8), "edit", "4", "--job", "rnm-tryout")
+    s.board(at(8), "edit", "4", "--job", "rnp-tryout")
     const r5 = s.report("round5", { status: "running" })
-    const reused = s.board(at(9), "job-start", "rnm-tryout", "--report", r5)
-    assert.match(reused.stdout, /^4 → doing: Release notes: add rows \(job rnm-tryout\)/)
+    const reused = s.board(at(9), "job-start", "rnp-tryout", "--report", r5)
+    assert.match(reused.stdout, /^4 → doing: Release notes: add rows \(job rnp-tryout\)/)
     assert.doesNotMatch(reused.stderr, /still waits on the user/)
     assert.deepEqual([s.card(4).column, s.card(4).report], ["doing", r5])
     // …unless --title names another task: then it is a new card.
     s.board(at(10), "move", "4", "waiting")
-    assert.match(s.board(at(11), "job-start", "rnm-tryout", "--title", "Export fix: second try", "--report", s.report("round6", { status: "running" })).stdout, /^5 → doing/)
+    assert.match(s.board(at(11), "job-start", "rnp-tryout", "--title", "Export fix: second try", "--report", s.report("round6", { status: "running" })).stdout, /^5 → doing/)
     assert.equal(s.card(4).column, "waiting")
   } finally {
     s.done()
@@ -176,22 +176,22 @@ test("job-start --id (and so job-round) refuses another job's card: a mistyped n
   const s = setup()
   try {
     const fix = s.report("fix", { status: "running" })
-    s.board(at(0), "job-start", "rnm-add-rows", "--title", "Release notes: add rows", "--report", fix)
-    s.board(at(1), "job-start", "rnm-add-rows-check3", "--title", "Release notes rows: third check", "--report", s.report("check3", { status: "running" }))
+    s.board(at(0), "job-start", "rnp-add-rows", "--title", "Release notes: add rows", "--report", fix)
+    s.board(at(1), "job-start", "rnp-add-rows-check3", "--title", "Release notes rows: third check", "--report", s.report("check3", { status: "running" }))
     s.board(at(2), "move", "2", "done")
     const before = s.cards()
     // The replay: card 2 (the third check's, Done) typed for card 1.
-    const r = s.run(s.coordEnv, at(3), "job-start", "rnm-add-rows", "--id", "2", "--report", s.report("fix2", { status: "running" }))
+    const r = s.run(s.coordEnv, at(3), "job-start", "rnp-add-rows", "--id", "2", "--report", s.report("fix2", { status: "running" }))
     assert.equal(r.status, 2, r.stderr)
-    assert.match(r.stderr, /card 2 is job rnm-add-rows-check3's, not rnm-add-rows's: check the number, or link it first with board\.mjs edit 2 --job rnm-add-rows/)
+    assert.match(r.stderr, /card 2 is job rnp-add-rows-check3's, not rnp-add-rows's: check the number, or link it first with board\.mjs edit 2 --job rnp-add-rows/)
     assert.deepEqual(s.cards(), before, "neither card changed")
     // The right number works; so does a card with no job yet, and one linked first with edit.
     const fix2 = s.report("fix2b", { status: "running" })
-    assert.match(s.board(at(4), "job-start", "rnm-add-rows", "--id", "1", "--report", fix2).stdout, /^1 → doing/)
+    assert.match(s.board(at(4), "job-start", "rnp-add-rows", "--id", "1", "--report", fix2).stdout, /^1 → doing/)
     s.board(at(5), "add", "todo", "Release notes: sort rows")
-    assert.match(s.board(at(6), "job-start", "rnm-sort", "--id", "3").stdout, /^3 → doing: Release notes: sort rows \(job rnm-sort\)/)
-    s.board(at(7), "edit", "2", "--job", "rnm-sort")
-    assert.match(s.board(at(8), "job-start", "rnm-sort", "--id", "2").stdout, /^2 → doing/)
+    assert.match(s.board(at(6), "job-start", "rnp-sort", "--id", "3").stdout, /^3 → doing: Release notes: sort rows \(job rnp-sort\)/)
+    s.board(at(7), "edit", "2", "--job", "rnp-sort")
+    assert.match(s.board(at(8), "job-start", "rnp-sort", "--id", "2").stdout, /^2 → doing/)
   } finally {
     s.done()
   }
@@ -223,11 +223,11 @@ test("a card applied before 0.12.0 (its key without the summary) is still settle
   const s = setup()
   try {
     const path = s.report("old", { status: "done", summary: "Added the rows." })
-    s.board(at(0), "job-start", "rnm-add-rows", "--title", "Release notes: add rows", "--report", path)
+    s.board(at(0), "job-start", "rnp-add-rows", "--title", "Release notes: add rows", "--report", path)
     const state = JSON.parse(readFileSync(s.file, "utf8"))
     Object.assign(state.items[0], { column: "done", reported: createHash("sha256").update(JSON.stringify([path, "done", ""])).digest("hex").slice(0, 16), updated: at(1).toISOString() })
     writeFileSync(s.file, JSON.stringify(state))
-    assert.match(s.board(at(2), "job-report", "rnm-add-rows", path).stdout, /^1 unchanged \(done\)/)
+    assert.match(s.board(at(2), "job-report", "rnp-add-rows", path).stdout, /^1 unchanged \(done\)/)
     assert.equal(s.card(1).updated, at(1).toISOString())
   } finally {
     s.done()
@@ -238,10 +238,10 @@ test("a card with open cards under it: a job's report applies as on any card (ne
   const s = setup()
   try {
     const fix = s.report("fix3", { status: "running" })
-    s.board(at(0), "job-start", "rnm-add-rows", "--title", "Release notes: add rows", "--report", fix)
-    s.board(at(1), "job-start", "rnm-add-rows-check4", "--title", "Release notes rows: check", "--parent", "1", "--report", s.report("check4", { status: "running" }))
+    s.board(at(0), "job-start", "rnp-add-rows", "--title", "Release notes: add rows", "--report", fix)
+    s.board(at(1), "job-start", "rnp-add-rows-check4", "--title", "Release notes rows: check", "--parent", "1", "--report", s.report("check4", { status: "running" }))
     writeFileSync(fix, JSON.stringify({ status: "done", summary: "Fixed the sort order.", notes: ["A stray row is still in production; the check will look at it."] }))
-    const r = s.board(at(2), "job-report", "rnm-add-rows", "--if-final")
+    const r = s.board(at(2), "job-report", "rnp-add-rows", "--if-final")
     assert.match(r.stdout, /^1 → done: Release notes: add rows/)
     assert.deepEqual([s.card(1).column, s.card(1).ask, s.card(1).report], ["done", "", fix])
     // Stored Done, it shows in Doing while its check (a part in Doing) runs.
@@ -249,10 +249,10 @@ test("a card with open cards under it: a job's report applies as on any card (ne
     const notes = () => unacked(s.file, { workspace: "w1" }).filter((m) => m.kind === "note")
     assert.equal(notes().length, 0, "nothing for the coordinator to rewrite")
     // The same report again: nothing new.
-    assert.match(s.board(at(3), "job-report", "rnm-add-rows").stdout, /^1 unchanged \(done\)/)
+    assert.match(s.board(at(3), "job-report", "rnp-add-rows").stdout, /^1 unchanged \(done\)/)
     // blocked: Waiting with the reason, whatever is open under it.
     writeFileSync(fix, JSON.stringify({ status: "blocked", summary: "The release is locked." }))
-    s.board(at(4), "job-report", "rnm-add-rows")
+    s.board(at(4), "job-report", "rnp-add-rows")
     assert.equal(s.card(1).column, "waiting")
     assert.match(s.card(1).ask, /The release is locked/)
     // The check done: the card shows in its own column.
@@ -267,15 +267,15 @@ test("a report held before 0.20.0 (its key marked held) is still settled: run ag
   const s = setup()
   try {
     const fix = s.report("fix3", { status: "done", summary: "Fixed the sort order." })
-    s.board(at(0), "job-start", "rnm-add-rows", "--title", "Release notes: add rows", "--report", fix)
+    s.board(at(0), "job-start", "rnp-add-rows", "--title", "Release notes: add rows", "--report", fix)
     s.board(at(1), "add", "doing", "Release notes rows: check", "--parent", "1", "--desc", "A check.")
     const state = JSON.parse(readFileSync(s.file, "utf8"))
     const held = `r3-${createHash("sha256").update(JSON.stringify([fix, "done", "", "Fixed the sort order.", "held"])).digest("hex").slice(0, 16)}`
     Object.assign(state.items[0], { column: "doing", reported: held, updated: at(2).toISOString() })
     writeFileSync(s.file, JSON.stringify(state))
     const settled = s.card(1)
-    assert.equal(s.board(at(3), "job-report", "rnm-add-rows", "--if-final").stdout, "")
-    assert.match(s.board(at(4), "job-report", "rnm-add-rows").stdout, /^1 unchanged \(doing\): Release notes: add rows/)
+    assert.equal(s.board(at(3), "job-report", "rnp-add-rows", "--if-final").stdout, "")
+    assert.match(s.board(at(4), "job-report", "rnp-add-rows").stdout, /^1 unchanged \(doing\): Release notes: add rows/)
     assert.deepEqual(s.card(1), settled)
   } finally {
     s.done()
@@ -357,8 +357,8 @@ test("notes are FYIs: never the card's question; needs_user still is", () => {
   const s = setup()
   try {
     const path = s.report("r", { status: "done", summary: "Added the rows.", notes: ["A stray row is still in production."] })
-    s.board(at(0), "job-start", "rnm-add-rows", "--title", "Release notes: add rows", "--report", path)
-    s.board(at(1), "job-report", "rnm-add-rows")
+    s.board(at(0), "job-start", "rnp-add-rows", "--title", "Release notes: add rows", "--report", path)
+    s.board(at(1), "job-report", "rnp-add-rows")
     assert.deepEqual([s.card(1).column, s.card(1).ask], ["done", ""])
   } finally {
     s.done()

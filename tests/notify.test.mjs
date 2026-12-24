@@ -606,7 +606,7 @@ test("job-report after job-close: the report goes on the card that carried the j
     assert.equal(s.inbox().length, notes)
 
     // A card unlinked before 0.15.0 (no former link) and another report file: the job's record names it.
-    run(at(12), "add", "todo", "Magic WAN: check the counts")
+    run(at(12), "add", "todo", "Edge Link: check the counts")
     const board = JSON.parse(readFileSync(s.file, "utf8"))
     delete board.items.find((i) => i.id === 1).former_jobs
     writeFileSync(s.file, JSON.stringify(board))

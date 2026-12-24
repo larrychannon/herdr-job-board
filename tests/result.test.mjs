@@ -39,7 +39,7 @@ function setup() {
 }
 
 const decode52 = (text) => [...text.matchAll(/\x1b\]52;c;([A-Za-z0-9+/=]*)\x07/g)].map((m) => Buffer.from(m[1], "base64").toString("utf8"))
-const FIGURES = "City        Clients   Active\nTaipei          412      380\nHong Kong       1207     1150\n\nSource: the October export."
+const FIGURES = "City        Clients   Active\nElmham          412      380\nAshen Bay       1207     1150\n\nSource: the October export."
 
 function seedCard(t) {
   t.ok("add", "waiting", "Client figures: check them", "--desc", "The client counts per city for October.\nNow: figures ready, waiting for your OK", "--ask", "Do the figures look right?", "--option", "Accept the figures", "--option", "Recount the clients", "--suggest", "Accept the figures")
@@ -59,8 +59,8 @@ test("result: set from an argument, a file or stdin, kept as written; set again 
   try {
     seedCard(t)
     // An argument: a literal \n is a line break, as in --desc.
-    assert.equal(t.ok("result", "1", "Yes: 412 in Taipei.\\nAnd 1207 in Hong Kong.").trim(), "1 result: 2 lines (board.mjs get 1 shows it)")
-    assert.equal(t.item(1).result, "Yes: 412 in Taipei.\nAnd 1207 in Hong Kong.")
+    assert.equal(t.ok("result", "1", "Yes: 412 in Elmham.\\nAnd 1207 in Ashen Bay.").trim(), "1 result: 2 lines (board.mjs get 1 shows it)")
+    assert.equal(t.item(1).result, "Yes: 412 in Elmham.\nAnd 1207 in Ashen Bay.")
     assert.equal(t.item(1).result_at, "2026-11-08T10:00:00.000Z")
     // A file, as it is (numbers and code are fine: no wording refusal).
     const path = join(t.base, "figures.txt")

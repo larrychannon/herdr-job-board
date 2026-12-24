@@ -2,7 +2,7 @@
 // The pane with several projects (0.5, phase 3): the tag column in each project's colour, the
 // project strip, p / P / a click on the strip, filtered views that count what they hide, the
 // open card's project and where its answers go, the wide layout, and `ls --project`. The board is
-// the plan's mockups (real card titles), written to a temp store; Herdr is faked.
+// the design's mockups, written to a temp store; Herdr is faked.
 // UPDATE_SNAPSHOTS=1 rewrites the snapshots.
 import "./guard.mjs"
 import { inIdOrder } from "./id-order.mjs"
@@ -29,38 +29,38 @@ const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
 
-/** The mockups' board: four projects, the sfc coordinator in pane w4:p6. */
+/** The mockups' board: four projects, the toy coordinator in pane w4:p6. */
 function mockBoard() {
-  const card = (id, project, column, title, since, more = {}) => ({ id, project, column, title, desc: "", job: "", ask: "", origin: project === "sfc-integration" || project === "herdr-job-board" ? "w4:p6" : "", workspace: "w4", created: since, since, updated: since, ...more })
+  const card = (id, project, column, title, since, more = {}) => ({ id, project, column, title, desc: "", job: "", ask: "", origin: project === "toy-shop-online" || project === "herdr-job-board" ? "w4:p6" : "", workspace: "w4", created: since, since, updated: since, ...more })
   const items = [
-    card(108, "sfc-integration", "waiting", "UI consistency plan: answer 10 questions", ago(3 * DAY), {
-      desc: "Fable plan (docs PR #143): audit of every page with screenshots, one wording guide, shared components (CitySummaryRow, CountChip, DefaultVersion…)",
+    card(108, "toy-shop-online", "waiting", "UI consistency plan: answer 10 questions", ago(3 * DAY), {
+      desc: "Fable plan (docs PR #143): audit of every page with screenshots, one wording guide, shared components (CartSummaryRow, CountChip, DefaultAddress…)",
       ask: "Accept all 10 suggested answers (then mockup M1 first), or go through them?",
       options: [{ label: "Accept all suggested", suggested: true }, { label: "Go through them" }, { label: "Later" }],
     }),
-    card(170, "sfc-integration", "waiting", "magicwan v343 fleet rollout: approve the waves", ago(2 * HOUR + 52 * MIN), {
-      desc: "Pilot SFC-LON-021 healthy since 16 Oct: 270/270 heartbeats GRE up + conntrack assured, audits all running. 3 new nodes already on v343. 181 nodes in 40 cities.",
-      ask: "Approve: wave 1 LON (5), wave 2 AMS FRA PAR MAD OSL (~26), then ~40 per wave by region, 15 min checks between",
-      options: [{ label: "Go", suggested: true }, { label: "LON only first" }, { label: "Not today" }],
+    card(170, "toy-shop-online", "waiting", "edgelink v217 fleet rollout: approve the waves", ago(2 * HOUR + 52 * MIN), {
+      desc: "Pilot TOY-ELM-014 healthy since 16 Oct: 270/270 heartbeats all up + dashboard checked, audits all running. 3 new nodes already on v217. 120 nodes in 30 cities.",
+      ask: "Approve: wave 1 ELM (5), wave 2 ASH OAK BAY FIR IVY (~26), then ~40 per wave by region, 15 min checks between",
+      options: [{ label: "Go", suggested: true }, { label: "ELM only first" }, { label: "Not today" }],
     }),
-    card(192, "sfc-integration", "waiting", "One Analytics page PR #146: merge", ago(2 * DAY)),
-    card(204, "ai-config", "waiting", "Git access on the LXC: narrower tokens instead of Touch-ID: pick", ago(16 * HOUR), {
+    card(192, "toy-shop-online", "waiting", "One Analytics page PR #146: merge", ago(2 * DAY)),
+    card(204, "ai-config", "waiting", "Git access on the VPS: narrower tokens instead of Touch-ID: pick", ago(16 * HOUR), {
       desc: "Pushes here already use tokens, not Touch-ID, but the tokens are broad (gh can write every repo).",
       ask: "Go = I write the step-by-step (you create the tokens yourself), or keep as is",
       options: [{ label: "Go", suggested: true }, { label: "Only ai-config HTTPS" }, { label: "Keep as is" }],
     }),
     card(211, "herdr-job-board", "doing", "Job board 0.5.0, one board for all projects: plan", ago(3 * MIN), { job: "board-v5-plan" }),
-    card(140, "sfc-integration", "todo", "Bring sfc-app-track into sfc-integration", ago(3 * DAY)),
-    card(171, "sfc-integration", "todo", "SFC-MKC-012: heartbeat flaps down/up every ~20 s", ago(3 * DAY)),
-    card(177, "sfc-integration", "todo", "DNS: Edit Targets loop guard", ago(3 * DAY)),
-    card(181, "sfc-integration", "todo", "SNMP stats follow-ups (from #142 re-check)", ago(3 * DAY)),
-    card(183, "sfc-integration", "todo", "Redis / AC: parked until a real SFC node reports via AC", ago(2 * DAY)),
-    card(190, "sfc-integration", "todo", "Analytics: include archived/removed nodes in range totals (after #142)", ago(2 * DAY)),
-    card(200, "home", "todo", "3CX SSL certificate: renew before ~25 Oct 2026", ago(26 * HOUR)),
+    card(140, "toy-shop-online", "todo", "Bring toy-app-track into toy-shop-online", ago(3 * DAY)),
+    card(171, "toy-shop-online", "todo", "TOY-FRN-007: heartbeat flaps down/up every ~20 s", ago(3 * DAY)),
+    card(177, "toy-shop-online", "todo", "DNS: Edit Targets loop guard", ago(3 * DAY)),
+    card(181, "toy-shop-online", "todo", "SNMP stats follow-ups (from #142 re-check)", ago(3 * DAY)),
+    card(183, "toy-shop-online", "todo", "Redis / HQ: parked until a real TOY node reports via HQ", ago(2 * DAY)),
+    card(190, "toy-shop-online", "todo", "Analytics: include archived/removed nodes in range totals (after #142)", ago(2 * DAY)),
+    card(200, "home", "todo", "PBX SSL certificate: renew before ~25 Oct 2026", ago(26 * HOUR)),
     card(206, "ai-config", "todo", "Job board 0.4.0 follow-ups in ai-config and the job skill", ago(13 * HOUR)),
     card(207, "herdr-job-board", "todo", "Board key binding + sidebar count (in 0.5.0)", ago(3 * MIN)),
     card(209, "ai-config", "todo", "Coordinator auto-restart supervisor (parked)", ago(9 * MIN)),
-    card(205, "sfc-integration", "done", "Billing summary: totals per city", ago(3 * HOUR)),
+    card(205, "toy-shop-online", "done", "Billing summary: totals per city", ago(3 * HOUR)),
     card(210, "herdr-job-board", "done", "Job board 0.4.0: release", ago(1 * HOUR)),
   ]
   return {
@@ -68,12 +68,12 @@ function mockBoard() {
     next_id: 212,
     front: "",
     projects: {
-      "sfc-integration": { tag: "sfc", color: "magenta", root: "/root/sfc-integration", git: "/root/sfc-integration/.git", workspace: "w4" },
+      "toy-shop-online": { tag: "toy", color: "magenta", root: "/root/toy-shop-online", git: "/root/toy-shop-online/.git", workspace: "w4" },
       "ai-config": { tag: "ai", color: "cyan", root: "/root/ai-config", git: "/root/ai-config/.git", workspace: "" },
       "herdr-job-board": { tag: "herdr", color: "blue", root: "/root/herdr-job-board", git: "/root/herdr-job-board/.git", workspace: "" },
       home: { tag: "home", color: "green", root: "/root", git: "", workspace: "" },
     },
-    coordinators: { "w4:p6": { workspace: "w4", project: "sfc-integration", seen: ago(MIN) } },
+    coordinators: { "w4:p6": { workspace: "w4", project: "toy-shop-online", seen: ago(MIN) } },
     items,
     panes: { "w4:t1": { pane: "w4:p14", origin: "w4:p6", at: ago(HOUR) } },
     reports: {},
@@ -118,7 +118,7 @@ test("snapshots: 95×40 inbox all and filtered (p), 60×30 compact all and filte
   try {
     const frames = [
       ["inbox 95x40 · all", t.pane(95, 40), 95, 40],
-      ["inbox 95x40 · p (sfc), ↓ to 170", t.pane(95, 40, "p\x1b[B"), 95, 40],
+      ["inbox 95x40 · p (toy), ↓ to 170", t.pane(95, 40, "p\x1b[B"), 95, 40],
       ["compact 60x30 · all", t.pane(60, 30), 60, 30],
       ["compact 60x30 · p p (ai), Space", t.pane(60, 30, "pp "), 60, 30],
       ["wide 160x45 · all", t.pane(160, 45), 160, 45],
@@ -139,7 +139,7 @@ test("snapshots: 95×40 inbox all and filtered (p), 60×30 compact all and filte
     }
     snapshot("projects-color.txt", color)
     // The tags in their projects' colours, never yellow (33) or red (31) for a tag.
-    assert.match(color, /\x1b\[35msfc /)
+    assert.match(color, /\x1b\[35mtoy /)
     assert.match(color, /\x1b\[36mai /)
     assert.match(color, /\x1b\[34mherdr/)
     assert.match(color, /\x1b\[32mhome/)
@@ -153,35 +153,35 @@ test("what the views say: the strip, the title's counts, filtered headers, the o
   try {
     const all = t.pane(95, 40).stdout
     assert.match(all, /^Job board · all projects · 4 need you +11:57$/m)
-    assert.match(all, /^Projects: ▸all  sfc 3  ai 1  herdr  home +p filter · P all$/m)
-    assert.match(all, /^▸108 ! sfc   UI consistency plan: answer 10 questions +3 days$/m)
+    assert.match(all, /^Projects: ▸all  toy 3  ai 1  herdr  home +p filter · P all$/m)
+    assert.match(all, /^▸108 ! toy   UI consistency plan: answer 10 questions +3 days$/m)
     // The open row's tag names its project: its description starts straight away.
     assert.match(all, /^ {13}Fable plan \(docs PR #143\)/m)
-    assert.doesNotMatch(all, /sfc-integration ·/)
-    assert.match(all, /^ {13}answers go to: sfc coordinator \(w4:p6\)$/m)
+    assert.doesNotMatch(all, /toy-shop-online ·/)
+    assert.match(all, /^ {13}answers go to: toy coordinator \(w4:p6\)$/m)
     assert.match(all, /^ 211   herdr Job board 0\.5\.0, one board for all projects: plan +working \[= {3}\] +3 min$/m)
-    assert.match(all, /^ 200   home  3CX SSL certificate/m)
+    assert.match(all, /^ 200   home  PBX SSL certificate/m)
     assert.match(all, /u queue · t to do · p proj · d done/)
 
-    const sfc = t.pane(95, 40, "p").stdout
-    assert.match(sfc, /^Job board · sfc-integration · 3 need you  \(\+1 in other projects\) +11:57$/m)
-    assert.match(sfc, /^Projects: all  ▸sfc 3  ai 1  herdr  home +p next · P all$/m)
-    assert.match(sfc, /WAITING ON YOU \(3 · \+1 other\)/)
-    assert.match(sfc, /DOING \(0 · \+1 other\) · nothing running here/)
-    assert.match(sfc, /TO DO \(6 · \+4 other\)/)
-    assert.doesNotMatch(sfc, /204|211|206/)
+    const toy = t.pane(95, 40, "p").stdout
+    assert.match(toy, /^Job board · toy-shop-online · 3 need you  \(\+1 in other projects\) +11:57$/m)
+    assert.match(toy, /^Projects: all  ▸toy 3  ai 1  herdr  home +p next · P all$/m)
+    assert.match(toy, /WAITING ON YOU \(3 · \+1 other\)/)
+    assert.match(toy, /DOING \(0 · \+1 other\) · nothing running here/)
+    assert.match(toy, /TO DO \(6 · \+4 other\)/)
+    assert.doesNotMatch(toy, /204|211|206/)
     // 95 columns: the long line with "p next project" no longer fits beside t, so the short one.
-    assert.match(sfc, /t to do · p (?:next project|proj) · P all · d done/)
+    assert.match(toy, /t to do · p (?:next project|proj) · P all · d done/)
 
     // ai, opened (compact, Space): no ai-config coordinator runs, so a press asks first.
     const ai = t.pane(60, 30, "pp ").stdout
     assert.match(ai, /^ai-config · 1 needs you \(\+3 other\) +11:57$/m)
-    assert.match(ai.replace(/\n +/g, " "), /no ai coordinator is running: a press asks first, then sends to the board's coordinator \(sfc, pane w4:p6\)/)
+    assert.match(ai.replace(/\n +/g, " "), /no ai coordinator is running: a press asks first, then sends to the board's coordinator \(toy, pane w4:p6\)/)
     // P: all projects again.
     assert.match(t.pane(95, 40, "ppP").stdout, /^Job board · all projects · 4 need you/m)
     // p after the last project: the first again.
     assert.match(t.pane(95, 40, "pppp").stdout, /^Job board · home/m)
-    assert.match(t.pane(95, 40, "ppppp").stdout, /^Job board · sfc-integration/m)
+    assert.match(t.pane(95, 40, "ppppp").stdout, /^Job board · toy-shop-online/m)
   } finally {
     t.done()
   }
@@ -211,11 +211,11 @@ test("a filtered view still shows another project's blocked job under Waiting, w
     { name: "guard-v5", pane_id: "w4:p21", workspace_id: "w4", agent_status: "blocked" },
   ])
   try {
-    const sfc = t.pane(95, 40, "p").stdout
-    // Blocked first, as always; the tag column as wide as the tags on screen (sfc).
-    assert.match(sfc, /^▸213 ! ai  Guard v5: block coordinator edits +blocked +20 min$/m)
-    assert.match(sfc, /WAITING ON YOU \(4 · \+1 other\)/)
-    assert.doesNotMatch(sfc, /Git access on the LXC/)
+    const toy = t.pane(95, 40, "p").stdout
+    // Blocked first, as always; the tag column as wide as the tags on screen (toy).
+    assert.match(toy, /^▸213 ! ai  Guard v5: block coordinator edits +blocked +20 min$/m)
+    assert.match(toy, /WAITING ON YOU \(4 · \+1 other\)/)
+    assert.doesNotMatch(toy, /Git access on the VPS/)
   } finally {
     t.done()
   }
@@ -224,18 +224,18 @@ test("a filtered view still shows another project's blocked job under Waiting, w
 test("ls --project P draws what the pane shows filtered to P; --project all every card; one project on the board: no tags, no strip", () => {
   const t = setup()
   try {
-    const r = t.ls("--width", "95", "--project", "sfc")
+    const r = t.ls("--width", "95", "--project", "toy")
     assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, /^Job board · sfc-integration · 3 need you  \(\+1 in other projects\)/m)
+    assert.match(r.stdout, /^Job board · toy-shop-online · 3 need you  \(\+1 in other projects\)/m)
     assert.match(r.stdout, /WAITING ON YOU \(3 · \+1 other\)/)
-    assert.match(r.stdout, /^ 170 ! sfc magicwan v343 fleet rollout/m)
-    assert.match(t.ls("--width", "95", "--project", "all").stdout, /^ 204 ! ai {4}Git access on the LXC/m)
+    assert.match(r.stdout, /^ 170 ! toy edgelink v217 fleet rollout/m)
+    assert.match(t.ls("--width", "95", "--project", "all").stdout, /^ 204 ! ai {4}Git access on the VPS/m)
     assert.equal(t.ls("--project", "nope").status, 2)
   } finally {
     t.done()
   }
   const one = mockBoard()
-  one.items = one.items.filter((i) => i.project === "sfc-integration")
+  one.items = one.items.filter((i) => i.project === "toy-shop-online")
   const u = setup(one)
   try {
     const out = u.pane(95, 40).stdout
@@ -250,10 +250,10 @@ test("ls --project P draws what the pane shows filtered to P; --project all ever
 test("widths: CJK and emoji in project names and titles, tags cut to 4 in compact; every size fits", () => {
   const board = mockBoard()
   board.projects["日本語のプロジェクト"] = { tag: "p", color: "bright magenta", root: "/x", git: "", workspace: "" }
-  board.projects["release-notes-manager"] = { tag: "release", color: "bright cyan", root: "/y", git: "", workspace: "" }
+  board.projects["release-notes-planner"] = { tag: "release", color: "bright cyan", root: "/y", git: "", workspace: "" }
   board.items.push(
     { id: 220, project: "日本語のプロジェクト", column: "waiting", title: "日本語のタイトルがとても長いのでここで切れるはずです 🚀", desc: "説明 ✅ with emoji 👨‍👩‍👧 in it", ask: "はい?", options: [{ label: "はい" }], origin: "", workspace: "w4", since: ago(HOUR), updated: ago(HOUR), created: ago(HOUR) },
-    { id: 221, project: "release-notes-manager", column: "todo", title: "Release notes: 🧪 wording pass", desc: "", job: "", ask: "", origin: "", workspace: "", since: ago(HOUR), updated: ago(HOUR), created: ago(HOUR) },
+    { id: 221, project: "release-notes-planner", column: "todo", title: "Release notes: 🧪 wording pass", desc: "", job: "", ask: "", origin: "", workspace: "", since: ago(HOUR), updated: ago(HOUR), created: ago(HOUR) },
   )
   const t = setup(board)
   try {

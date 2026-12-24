@@ -63,10 +63,10 @@ test("a job's done report on a card with a To do part: the card shows in To do, 
   const s = setup()
   try {
     const path = s.report("build", { status: "done", summary: "Built it.", tested: "read-only" })
-    s.board(at(0), "job-start", "gcp-build", "--title", "Create nodes on GCP: build", "--desc", "d", "--report", path)
+    s.board(at(0), "job-start", "k8s-build", "--title", "Create nodes on K8S: build", "--desc", "d", "--report", path)
     s.board(at(1), "add", "todo", "Node password: seen in a job's log", "--parent", "1")
-    const reported = s.board(at(2), "job-report", "gcp-build")
-    assert.match(reported.stdout, /^1 → done: Create nodes on GCP: build$/m, "stdout as before")
+    const reported = s.board(at(2), "job-report", "k8s-build")
+    assert.match(reported.stdout, /^1 → done: Create nodes on K8S: build$/m, "stdout as before")
     assert.match(reported.stderr, /^board: #1 shows in To do until only follow-ups are left under it\.$/m, "says where it shows, as done does")
     assert.equal(s.card(1).column, "done", "stored Done, as the report says")
     assert.equal(s.shown(1), "todo", "real work is left under it")
@@ -85,7 +85,7 @@ test("a job's done report on a card with a To do part: the card shows in To do, 
 test("a Done card is never archived while real work under it is open; one with only follow-ups left is", () => {
   const s = setup()
   try {
-    s.board(at(0), "add", "doing", "Create nodes on GCP: build")
+    s.board(at(0), "add", "doing", "Create nodes on K8S: build")
     s.board(at(0), "add", "todo", "Node password: seen in a job's log", "--parent", "1")
     s.board(at(0), "add", "doing", "Login fix: build")
     s.board(at(0), "add", "todo", "Follow-up: two low findings of the check", "--parent", "3")
