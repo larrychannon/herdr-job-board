@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "palette": [
+    { "title": "Job board", "command": "pane.split", "args": { "direction": "right", "mod": "job-board" }, "words": "cards jobs waiting coordinator" }
+  ]
+}

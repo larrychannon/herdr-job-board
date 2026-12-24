@@ -230,6 +230,11 @@
 //   hooks                   print the Claude Code hooks to merge into .claude/settings.json (the
 //                           coordinator's reminder and Stop check; a job's stop messages)
 //   version                 print this copy's version
+//   panel snapshot [--since S] [--wait SEC] | card <id> | press <id> <label> --question Q --press P
+//         [--again TEXT]… [--confirmed] | queue <id> --to queue|todo
+//                           what the Herdr App's panel (app/job-board) runs, as JSON: the board
+//                           (waiting for a change), one card in full, a button press, the Queue.
+//                           Not for agents: a press is the user's
 //   token                   print this workspace's sidebar text, and report every workspace's to
 //                           Herdr as $board
 //   path                    print the board file's path
@@ -984,7 +989,7 @@ export const asText = (value) =>
   typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : value == null ? "" : "(not text)"
 // Format characters go first (JavaScript counts U+FEFF as whitespace), then whitespace becomes
 // single spaces, then any control character left goes.
-const clean = (text) => asText(text).replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").replace(CONTROLS, "").trim()
+export const clean = (text) => asText(text).replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").replace(CONTROLS, "").trim()
 const cleanLines = (text) => asText(text).split(/\r?\n/).map(clean).filter(Boolean).join("\n")
 /**
  * A card's description as stored (0.9.0): its lines, each cleaned as `clean` does, a blank line
@@ -3700,7 +3705,7 @@ export function wrap(text, width, max) {
   return kept
 }
 
-const asksOf = (text) =>
+export const asksOf = (text) =>
   String(text ?? "")
     .split("\n")
     .map((l) => l.trim())
@@ -4084,7 +4089,7 @@ function nowLines(entry, inner, indent, max) {
 // --- a card's links (0.7.0; in words since 0.7.1; with state tags since 0.7.5): "for #253 Node
 // health"; under a deploy (0.14.0, deploysTitle): "waits for the deploy on #417 …". Its rounds
 // (0.20.0): "check 1: 2 problems · fix: done · check 2: running". ---
-const forText = (entry) => {
+export const forText = (entry) => {
   const p = entry.parentOf
   if (!p) return ""
   // A parent no longer on the board (archived) has no name to give.
@@ -4118,7 +4123,7 @@ function linkLines(entry, inner, indent, { parent = true, rounds = true } = {}) 
 }
 
 // A Doing card's live status in words: "working", "idle, report done", "report failed".
-const statusText = (entry) => {
+export const statusText = (entry) => {
   const report = entry.reportStatus ? `report ${entry.reportStatus}${entry.reportProof && !entry.reportProof.ok ? ", unverified" : ""}` : ""
   return entry.live && report ? `${entry.live}, ${report}` : entry.live || report
 }
@@ -6326,7 +6331,7 @@ export function sendDecision(item, label, confirm, nowMs) {
   return {
     send: false,
     confirm: { id: item.id, label, at: nowMs },
-    note: { t: `send again? "${item.sent.label}" was sent already; press ${label} again to send it`, s: "note" },
+    note: { t: `send again? "${item.sent.label}" was sent already; press ${label} again to send it`, s: "note", again: true },
   }
 }
 
@@ -6396,6 +6401,11 @@ export function createAnswerer({ file, origin = "", env = process.env, now = () 
     const state = readBoard(fileOf())
     const item = state.items.find((i) => i.id === action.id)
     if (!item || item.column !== "waiting") return
+    // `asked` (the App's panel, whose view can be seconds old): the question the user saw (questionOf).
+    if (action.asked !== undefined && questionOf(item) !== action.asked) {
+      notes[action.key] = { t: "the card has a new question since; nothing was sent", s: "blocked" }
+      return
+    }
     if (action.type === "send") {
       const decision = sendDecision(item, action.label, confirm, now().getTime())
       confirm = decision.confirm
@@ -6424,7 +6434,7 @@ export function createAnswerer({ file, origin = "", env = process.env, now = () 
       const again = second && second.id === item.id && second.label === action.label && second.pane === route.pane && at - second.at < 10_000
       if (!again) {
         second = { id: item.id, label: action.label, pane: route.pane, at }
-        notes[action.key] = { t: secondPressNote(state, item, route, action.label), s: "note" }
+        notes[action.key] = { t: secondPressNote(state, item, route, action.label), s: "note", again: true }
         return
       }
       second = null
@@ -6605,10 +6615,17 @@ export function shipRuns(ship, env = process.env, timeout = CONTRACT_MS) {
   return stages.includes("run") ? { ok: true, why: "" } : { ok: false, why: "the merge script has no run stage yet" }
 }
 
+/**
+ * `env` for a process that must outlive the call that starts it: without herdr-core's mark
+ * (HC_SCOPE). The core ends every process that carries a call's mark when the call ends, detached
+ * or not, so a merge started by a press in the App would stop halfway.
+ */
+export const outliving = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => k !== "HC_SCOPE"))
+
 /** Start the runner for card `id`'s press `msg`, detached. */
 export function startRunner(file, id, msg, env = process.env) {
   // The same board file, whatever the runner's folder: JOB_BOARD_FILE names it.
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "run-press", String(id), msg], { env: { ...env, JOB_BOARD_FILE: file }, cwd: dirname(file), detached: true, stdio: "ignore" })
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "run-press", String(id), msg], { env: { ...outliving(env), JOB_BOARD_FILE: file }, cwd: dirname(file), detached: true, stdio: "ignore" })
   child.unref()
   return child.pid
 }
@@ -7332,12 +7349,12 @@ const noteFile = (file, workspace) => join(coordinatorsDir(file), `${String(work
  * workspace, the newest start wins. The pid is the socket's name (<pid>.sock): the hook's own
  * parent may be a shell. Returns the note.
  */
-export function noteCoordinatorSession(file, { socket, pane = "", sessionId = "", workspace = "", delivery = "auto", now = new Date() }) {
+export function noteCoordinatorSession(file, { socket, pane = "", sessionId = "", workspace = "", delivery = "auto", herdr = null, now = new Date() }) {
   const path = sandboxed(noteFile(file, workspace))
   checkWrite(file)
   mkdirSync(coordinatorsDir(file), { recursive: true, mode: 0o700 })
   const pid = Number(/^(\d+)\.sock$/.exec(basename(String(socket || "")))?.[1]) || 0
-  const note = { pid, socket: String(socket), pane: clean(pane), session_id: clean(sessionId), workspace: clean(workspace), host: hostname(), at: now.toISOString(), delivery, version: VERSION }
+  const note = { pid, socket: String(socket), pane: clean(pane), session_id: clean(sessionId), workspace: clean(workspace), host: hostname(), at: now.toISOString(), delivery, version: VERSION, ...(herdr ? { herdr } : {}) }
   const tmp = `${path}.${process.pid}.tmp`
   writeFileSync(tmp, JSON.stringify(note), { mode: 0o600 })
   renameSync(tmp, path)
@@ -8018,7 +8035,7 @@ export function lastRestart(env, pane, now = Date.now()) {
 // hands over: an update writes several files, and two refreshes can come 100 ms apart.
 export const UPDATE_SETTLE_MS = 5000
 // The files a copy needs to start: each must parse (node --check).
-export const COPY_FILES = ["board.mjs", "board-pane.mjs", "links.mjs", join("hooks", "board-hook.mjs")]
+export const COPY_FILES = ["board.mjs", "board-pane.mjs", "links.mjs", "panel.mjs", join("hooks", "board-hook.mjs")]
 
 /**
  * Whether the copy in `dir` can start, before a pane hands over to it: every file it needs is
@@ -8462,6 +8479,11 @@ export function setup(env, opts, now = new Date()) {
 
 // --- contract and guide: what callers (the job skill) and agents read --------------------------
 
+// The App's panel (app/job-board/model.js has the same two numbers; a test compares them).
+// `protocol`: what `panel` prints and takes; a panel with another one asks for an update.
+// `revision`: the panel's files as shipped with this copy; an older panel offers the update.
+export const PANEL = { protocol: 1, revision: 1 }
+
 /**
  * `contract`: what this copy offers, for callers that support more than one version (the job
  * skill's shim). Contract 2: one store for every project, global ids, project/origin on cards,
@@ -8490,6 +8512,8 @@ export function contract(env = process.env) {
     // 0.20.0: a card's column is worked out (json's shown_column); rounds on a card (job-start
     // --round); a press of a button with an action runs the merge script's run stage itself.
     shown_column: true,
+    // 0.20.0: the Herdr App's panel: its protocol, and the panel's own revision in this copy.
+    panel: PANEL,
     rounds: { kinds: ROUND_KINDS, start: "job-start <slug> --id <card> --round check|fix --report <path>" },
     press_run: {
       action: '--action "<button label>=<stage>[+<stage>…]"',
@@ -9542,10 +9566,10 @@ function usage(message) {
   return error
 }
 
-const FLAGS = new Set(["type", "run", "label", "event", "timeout", "parent", "desc", "file", "job", "ask", "title", "id", "report", "width", "share", "option", "suggest", "board", "origin", "project", "worktree", "retag", "archive", "tag", "color", "name", "from", "done", "key", "round", "action"])
-const SWITCHES = new Set(["only", "clear", "json", "all", "stray", "no-parent", "clear-options", "allow-wording", "if-final", "dry-run", "keep-stale", "legacy", "gone", "front", "no-key", "no-sidebar", "no-reload", "coordinator", "help", "follow-up"])
+const FLAGS = new Set(["type", "run", "label", "event", "timeout", "parent", "desc", "file", "job", "ask", "title", "id", "report", "width", "share", "option", "suggest", "board", "origin", "project", "worktree", "retag", "archive", "tag", "color", "name", "from", "done", "key", "round", "action", "since", "wait", "question", "press", "again", "to"])
+const SWITCHES = new Set(["only", "clear", "json", "all", "stray", "no-parent", "clear-options", "allow-wording", "if-final", "dry-run", "keep-stale", "legacy", "gone", "front", "no-key", "no-sidebar", "no-reload", "coordinator", "help", "follow-up", "confirmed"])
 // Flags that can be given more than once; they collect into a list.
-const REPEATED = new Set(["option", "action"])
+const REPEATED = new Set(["option", "action", "again"])
 
 function parse(argv) {
   const args = []
@@ -9610,6 +9634,7 @@ export const COMMAND_FLAGS = {
   open: ["share"],
   restart: [],
   "pane-restart": ["board", "origin"],
+  panel: ["since", "wait", "question", "press", "again", "confirmed", "to"],
   setup: ["dry-run", "key", "no-key", "no-sidebar", "no-reload"],
   doctor: [],
   hooks: ["coordinator"],
@@ -10045,6 +10070,11 @@ export function main(argv = process.argv.slice(2), env = process.env, io = {}) {
         if (rest.length !== 2 || !/^\d+$/.test(rest[0])) throw usage("usage: board.mjs run-press <card> <message id>   (started by the board on a press; not for people)")
         if (me.role) throw usage(`run-press is the board's own; a ${me.role} doesn't run it`)
         return runPress(file, Number(rest[0]), rest[1], { env })
+      }
+      case "panel": {
+        // The App's panel (app/job-board): its reads and presses, as JSON (panel.mjs).
+        only(opts, command)
+        return import("./panel.mjs").then((m) => m.panelCommand(file, rest, opts, { env, raw, err, usage }))
       }
       case "answered": {
         // The user answered a Waiting card in the chat: the card leaves Waiting as a press does (0.19.0).
