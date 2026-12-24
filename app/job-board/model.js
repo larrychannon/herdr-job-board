@@ -112,10 +112,13 @@ export class Feed {
     return first;
   }
 
-  /** How long to wait before the next call: none after a good one. */
+  /**
+   * How long to wait before the next call: none after a good one. While the machine is away a call
+   * fails at once on this computer, so asking every 2 s costs nothing and the board is back soon.
+   */
   pause() {
     if (!this.fails) return 0;
-    return Math.min(this.problem ? 15000 : 5000, 500 * 2 ** Math.min(this.fails, 5));
+    return Math.min(this.lost ? 2000 : 15000, 500 * 2 ** Math.min(this.fails, 5));
   }
 
   /** Ready for presses: current data and no problem. */

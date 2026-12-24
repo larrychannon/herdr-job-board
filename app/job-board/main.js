@@ -16,7 +16,9 @@ import { checking, exec, panes, props, run, setBadge, settings, spaces, terminal
 import { ARMED_MS, CALL_LIMIT_MS, INSTALL, PRESS_LIMIT_MS, WAIT_LIMIT_MS, WAIT_S, Feed, Presses, boardCall, cut, isWeb, oldText, pressArgs, readReply, terminalFor, wordsOf } from "./model.js";
 
 const ICON = (name) => `mods/job-board/${name}.svg`;
-const MONO = "Menlo, Consolas, monospace";
+// The person's terminal font, as the shipped mods use it. Never a font by name alone: one the
+// computer lacks stops the whole App.
+const mono = () => settings().font_family ?? "JetBrains Mono";
 // Under this width a card's buttons stand under each other.
 const NARROW = 380;
 // A long section shows this many cards until asked for the rest.
@@ -183,7 +185,7 @@ export default class JobBoard extends View {
   // --- parts -------------------------------------------------------------------------------------------
 
   tone(t, s) {
-    return { working: t.working, blocked: t.blocked, warn: t.blocked, done: t.done, idle: t.muted, dim: t.dim, muted: t.muted, head: t.foreground }[s] ?? t.foreground;
+    return { working: t.working, blocked: t.blocked, warn: t.muted, done: t.done, idle: t.muted, dim: t.dim, muted: t.muted, head: t.foreground }[s] ?? t.foreground;
   }
 
   text(value, color, size = 13) {
@@ -207,7 +209,7 @@ export default class JobBoard extends View {
     const color = this.tone(t, s.s);
     const since = s.since ? ` · ${this.feed.age(s.since, Date.now())}` : "";
     return h_flex().min_w(0).gap(5).items_center().text_size(11.5).text_color(color)
-      .child(div().size(6).flex_none().rounded(3).bg(color))
+      .child(div().size(6).flex_none().rounded(3).bg(s.s === "warn" ? t.blocked : color))
       .child(div().min_w(0).truncate().child(`${s.t}${since}`));
   }
 
@@ -230,11 +232,11 @@ export default class JobBoard extends View {
     const buttons = (card.buttons ?? []).map((b, i) => {
       const armed = this.presses.armed(card, b.label, now);
       const mine = p?.label === b.label && (p.phase === "sending" || p.phase === "sent");
-      const [bg, fg, edge] = armed ? [t.blocked, t.background, t.blocked] : b.suggested ? [t.solid, t.solid_foreground, t.solid] : [t.raised, t.foreground, t.input];
+      const [bg, fg, edge] = armed ? [t.blocked, t.background, t.blocked] : b.suggested && (live || mine) ? [t.solid, t.solid_foreground, t.solid] : [t.raised, t.foreground, t.input];
       return h_flex().id(`${where}-b-${card.key}-${i}`).role("button").min_h(30).max_w_full().px(12).py(5).gap(6).items_center().rounded(8).border_1().border_color(edge).bg(bg).text_color(fg).text_size(12.5)
         .when(narrow, (el) => el.w_full())
         .when(live, (el) => el.cursor_pointer().hover((s) => s.opacity(0.88)).on_click((_e, cx) => this.press(card, b, cx)))
-        .when(!live && !mine, (el) => el.opacity(0.45))
+        .when(!live && !mine && this.feed.current, (el) => el.opacity(0.5))
         .when(mine && p.phase === "sending", (el) => el.child(svg(ICON("spinner")).size(12).flex_none().text_color(fg).spin(900)))
         .when(mine && p.phase === "sent", (el) => el.child(svg(ICON("check")).size(12).flex_none().text_color(fg)))
         .child(div().min_w(0).whitespace_normal().child(armed ? `Click again: ${b.label}` : b.label))
@@ -255,6 +257,13 @@ export default class JobBoard extends View {
         .when(Boolean(card.job), (el) => el.child(this.link(`${where}-tab-${card.key}`, "Go to its tab", t, (_e, cx) => this.goTo(card, cx)))));
   }
 
+  queueButton(card, t) {
+    const live = this.feed.current && Boolean(card.queue);
+    return h_flex().w_full().child(h_flex().id("d-queue").role("button").h(30).px(12).items_center().rounded(8).border_1().border_color(t.input).bg(t.raised).text_size(12.5)
+      .when(live, (el) => el.cursor_pointer().hover((s) => s.opacity(0.88)).on_click((_e, cx) => this.queue(card, cx)))
+      .child(card.queue === "todo" ? "Back to To do" : "Add to the Queue"));
+  }
+
   saidLine(card, t) {
     const said = this.said[card.key];
     return said ? [this.text(said.text, this.tone(t, said.tone), 12)] : [];
@@ -271,7 +280,7 @@ export default class JobBoard extends View {
           .child(this.text(card.title, t.foreground, 13.5).font_semibold())
           .when(Boolean(card.for), (el) => el.child(this.text(card.for, t.dim, 12)))
           .when(Boolean(card.desc) && waiting, (el) => el.child(this.text(cut(card.desc, 160), t.muted, 12.5)))
-          .when(Boolean(card.now), (el) => el.child(this.text(`${card.now?.stale ? "Now (out of date)" : "Now"}: ${card.now?.t}`, card.now?.stale ? t.blocked : t.muted, 12.5)))
+          .when(Boolean(card.now), (el) => el.child(this.text(`${card.now?.stale ? "Now (out of date)" : "Now"}: ${card.now?.t}`, t.muted, 12.5)))
           .when(Boolean(card.rounds), (el) => el.child(this.text(card.rounds, t.dim, 12)))
           .children((card.asks ?? []).map((a) => this.text(a, t.foreground, 13).mt(2)))
           .when(Boolean(card.notRun), (el) => el.child(this.text(card.notRun, t.blocked, 12))))
@@ -289,6 +298,7 @@ export default class JobBoard extends View {
         .when(Boolean(card.state) && this.width >= NARROW, (el) => el.child(div().max_w(150).child(this.stateChip(card, t))))
         .when(Boolean(card.tag) && this.width >= NARROW, (el) => el.child(div().max_w(110).flex_none().truncate().text_size(11.5).text_color(t.dim).child(card.tag)))
         .child(div().flex_none().text_size(11.5).text_color(t.dim).child(this.age(card))))
+      .when(Boolean(card.for), (el) => el.child(div().w_full().pl(40).pr(8).pb(4).child(div().w_full().truncate().text_size(11.5).text_color(t.dim).child(card.for))))
       .children(this.saidLine(card, t).map((el) => div().pl(40).pb(6).child(el)));
   }
 
@@ -313,13 +323,14 @@ export default class JobBoard extends View {
   block(b, i, t, opened) {
     if (b.k === "gap") return div().h(6);
     if (b.k === "buttons") return this.answers(opened.card, t, "d");
+    if (b.k === "queue") return this.queueButton(opened.card, t);
     const color = b.s ? this.tone(t, b.s) : t.foreground;
     const size = b.k === "title" ? 16 : 13;
     const plain = b.runs.every((r) => !r.link && !r.s);
     const words = plain ? null : wordsOf(b.runs);
     const body = plain
       ? this.text(b.runs.map((r) => r.t).join(""), color, size)
-      : h_flex().w_full().min_w(0).flex_wrap().gap_x(4).text_size(size).text_color(color).children(words.map((w, j) =>
+      : h_flex().w_full().min_w(0).flex_wrap().gap_x(3.5).text_size(size).text_color(color).children(words.map((w, j) =>
         w.link && isWeb(w.link)
           ? div().id(`u-${i}-${j}`).role("link").min_w(0).max_w_full().whitespace_normal().text_color(t.accent).underline().cursor_pointer().on_click((_e, cx) => cx.open_url(w.link)).child(w.t)
           : div().min_w(0).max_w_full().when(Boolean(w.s), (el) => el.text_color(w.s === "head" ? t.foreground : this.tone(t, w.s))).when(w.s === "head", (el) => el.font_semibold()).child(w.t)));
@@ -339,12 +350,11 @@ export default class JobBoard extends View {
         // A card that waits without buttons still has Other… and its job's tab.
         .when(d.column === "waiting" && !d.blocks.some((b) => b.k === "buttons"), (el) => el.child(this.answers(card, t, "d")))
         .when(d.column !== "waiting" && Boolean(card.job), (el) => el.child(h_flex().ml(-8).child(this.link("d-tab", "Go to its tab", t, (_e, cx) => this.goTo(card, cx)))))
-        .when(Boolean(card.queue), (el) => el.child(h_flex().ml(-8).child(this.link("d-queue", card.queue === "queue" ? "Put it in the Queue" : "Back to To do", t, (_e, cx) => this.feed.current && this.queue(card, cx)))))
         .children(this.saidLine(card, t))
         .when(Boolean(d.result), (el) => el
           .child(h_flex().w_full().mt(6).items_center().child(this.text(`Result · ${d.resultAt}`, t.foreground).font_semibold().flex_1())
             .child(this.link("d-copy-result", this.copied === "result" ? "Copied" : "Copy", t, (_e, cx) => this.copy("result", d.result, cx), "copy")))
-          .child(v_flex().w_full().p(10).rounded(8).bg(t.raised).font_family(MONO).children(d.result.split("\n").map((l) => this.text(l || " ", t.foreground, 12)))))
+          .child(v_flex().w_full().p(10).rounded(8).bg(t.raised).font_family(mono()).children(d.result.split("\n").map((l) => this.text(l || " ", t.foreground, 12)))))
         .when(d.links.length > 0, (el) => el
           .child(this.text("Links", t.foreground).font_semibold().mt(6))
           .children(d.links.map((l, i) => h_flex().w_full().gap(4).items_center()
@@ -362,7 +372,7 @@ export default class JobBoard extends View {
     return v_flex().id(id).w_full().flex_none().px(12).py(8).gap(6).border_b_1().border_color(t.border).bg(t.raised)
       .child(h_flex().w_full().gap(8).items_start().child(div().size(7).mt(6).flex_none().rounded(4).bg(color)).child(div().flex_1().min_w(0).child(this.text(text, t.foreground, 12.5))))
       .when(Boolean(command), (el) => el.child(h_flex().w_full().pl(15).gap(4).items_center()
-        .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(11.5).text_color(t.muted).child(command))
+        .child(div().flex_1().min_w(0).truncate().font_family(mono()).text_size(11.5).text_color(t.muted).child(command))
         .child(this.link(`${id}-copy`, this.copied === id ? "Copied" : "Copy", t, (_e, cx) => this.copy(id, command, cx), "copy"))));
   }
 

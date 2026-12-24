@@ -44,6 +44,7 @@ import {
   descPreview,
   detailLines,
   forText,
+  hideSecret,
   importNotice,
   listAgentsAsync,
   listTabsAsync,
@@ -141,7 +142,11 @@ export const questionSig = (item) => hash([questionOf(item), item?.since ?? ""])
 
 // --- the board, as the panel draws it -------------------------------------------------------------
 
-/** The state shown on a card, as the terminal board's row picks it: { t, s, since? }, or null. */
+/**
+ * The state shown on a card, as the terminal board's row picks it: { t, s, since? }, or null. A
+ * Waiting or Doing card says on its "Now" line that it is out of date, so there the state stays
+ * what the job does.
+ */
 function stateOf(entry, item, column) {
   if (entry.live === "blocked") return { t: "blocked", s: "blocked" }
   if (column === "done") return entry.proof?.ok === false ? { t: UNVERIFIED_ROW_TEXT, s: "warn" } : null
@@ -150,7 +155,7 @@ function stateOf(entry, item, column) {
     return { t: `${entry.running.label}${entry.running.stuck ? ", stuck?" : ""}`, s: entry.running.stuck ? "warn" : "working", ...(since ? { since } : {}) }
   }
   if (column === "doing" && entry.unreviewed) return { t: UNREVIEWED_TEXT.replace(" — ", ", "), s: "warn" }
-  if (entry.stale) return { t: "status out of date", s: "warn" }
+  if (entry.stale && column !== "doing" && column !== "waiting") return { t: "status out of date", s: "warn" }
   if (column === "waiting" && entry.proof?.ok === false) return { t: UNVERIFIED_ROW_TEXT, s: "warn" }
   if (entry.flag) return { t: entry.flag, s: "warn" }
   if (column === "doing" && (entry.live || entry.reportStatus)) return { t: statusText(entry), s: { working: "working", done: "done" }[entry.live || "done"] || "idle" }
@@ -278,21 +283,25 @@ export async function snapshot(file, { since = "", wait = 0 } = {}, env = proces
 // --- one card in full -----------------------------------------------------------------------------
 
 const TONES = { title: "title", head: "head", dim: "dim", unreviewed: "warn", note: "warn", old: "warn", blocked: "blocked", working: "working", finished: "done", gone: "dim" }
-// The terminal board's keys, named in its own details: the panel has buttons for them.
-const KEYS = / \((?:press t|u|s|f|f or Enter)\)| · c copies it|press t for its tab/g
+// What only the terminal board has, named in its own details: its keys, and its "Queue and start".
+const KEYS = / \((?:press t|u|s|f|f or Enter)\)| · c copies it|press t for its tab| Queue and start: .*$/g
 
 /**
  * detailLines (what the terminal board shows when a card is opened) as blocks: { k: "title" |
- * "head" | "text" | "item" | "gap" | "buttons", s?: tone, runs: [{ t, s?, link? }] }. Laid out
- * without a width, so a paragraph is one line and the panel wraps it. The buttons themselves are
- * left out ("buttons" marks their place), and so is the More… line: what it shows is `more`.
+ * "head" | "text" | "item" | "gap" | "buttons" | "queue", s?: tone, runs: [{ t, s?, link? }] }.
+ * Laid out without a width, so a paragraph is one line and the panel wraps it. The buttons
+ * themselves are left out ("buttons" and "queue" mark their places), and so is the More… line:
+ * what it shows is `more`.
  */
 export function detailBlocks(entry, opts = {}) {
   const { lines } = detailLines({ ...entry, result: "" }, 1_000_000, { ...opts, more: true })
   const out = { blocks: [], more: [] }
   let list = out.blocks
   for (const line of lines) {
-    if (line.some((s) => s.queue)) continue
+    if (line.some((s) => s.queue)) {
+      if (list.at(-1)?.k !== "queue") list.push({ k: "queue" })
+      continue
+    }
     if (line.some((s) => s.more)) {
       list = out.more
       continue
@@ -483,7 +492,8 @@ const TAKES = {
 /** `board.mjs panel …`. Prints one line of JSON; resolves to the exit code. */
 export async function panelCommand(file, rest, opts, { env, raw, err, usage }) {
   const [what, ref, label] = rest
-  const print = (value) => (raw(JSON.stringify(value)), 0)
+  // To another computer: text that looks like a secret stays here (a card shouldn't hold one).
+  const print = (value) => (raw(JSON.stringify(value, (key, v) => (key === "sig" || key === "question" ? v : hideSecret(v)))), 0)
   try {
     const takes = Object.hasOwn(TAKES, what ?? "") ? TAKES[what] : null
     if (!takes) throw usage("usage: board.mjs panel snapshot | card <id> | press <id> <label> | queue <id> --to queue|todo")
