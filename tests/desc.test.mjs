@@ -87,17 +87,17 @@ test("descLines: paragraphs wrapped, items with a hanging indent, labels as head
 })
 
 // Card 862 as the user liked it (16 Dec): a sentence, headings with brackets over lists, Suggested.
-const CARD_862 = `AWS is ending support for the software versions 9 of SFC's AWS functions run on. I checked which ones still run.
+const CARD_862 = `AWS is ending support for the software versions 9 of TOY's AWS functions run on. I checked which ones still run.
 
 Still running (keep, move to a supported version):
-- sfc-get-ic2-device-list: fetches the InControl device list every 5 minutes
+- toy-get-stock-item-list: fetches the warehouse stock list every 5 minutes
 
 Not running any more (safe to switch off):
-- route53: last ran 21 Oct
-- RA-COMMAND: last ran 28 May
-- MANGA: last ran 4 Mar
+- dns-sync: last ran 21 Oct
+- OLD-EXPORT: last ran 28 May
+- BANNER: last ran 4 Mar
 
-None of the 9 is used by the SFC Manager code.
+None of the 9 is used by the TOY Manager code.
 
 Suggested: update the 2 that still run; switch the other 7 off first (can be switched back on), delete them after a few weeks.`
 

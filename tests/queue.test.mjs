@@ -369,7 +369,7 @@ test("hooks: a card that asks for a deploy or merge is handed over as a question
     assert.equal(handle(stop(r.dir, { stop_hook_active: true }), env, { now }).stdout, "", "the other project's card isn't handed over")
     assert.doesNotMatch(contextOf(handle(prompt(r.dir), env, { now })), /Other: build it/)
     for (const t of ["App: merge the fix", "Release: publish v2", "Roles: change IAM", "Site: deploy"]) assert.ok(needsYes(t), t)
-    for (const t of ["Search: build the filters", "Release Notes Manager: build the export", "Nav: back to the main menu"]) assert.ok(!needsYes(t), t)
+    for (const t of ["Search: build the filters", "Release Notes Planner: build the export", "Nav: back to the main menu"]) assert.ok(!needsYes(t), t)
   } finally {
     r.done()
   }
@@ -529,7 +529,7 @@ test("hooks: every project with queued cards gets its room checked (a fourth one
 test("markStart (the pane's s): queues a To do card marked, marks and unmarks a queued one; an edit, a retag or a move out ends the mark; the command line can't set it", () => {
   const r = repo()
   try {
-    r.board("2026-10-30T10:00:00Z", "add", "todo", "Magic WAN: check the tunnel counts", "--desc", "Read-only: compare the counts with the live data.")
+    r.board("2026-10-30T10:00:00Z", "add", "todo", "Edge Link: check the tunnel counts", "--desc", "Read-only: compare the counts with the live data.")
     r.board("2026-10-30T10:00:00Z", "add", "queue", "Build stamp: check the version is stamped correctly at merge")
     r.board("2026-10-30T10:00:00Z", "add", "doing", "Search: build the filters")
     const card = (id) => r.items().find((i) => i.id === id)
@@ -551,7 +551,7 @@ test("markStart (the pane's s): queues a To do card marked, marks and unmarks a 
     r.board("2026-10-30T10:02:00Z", "edit", "1", "--desc", "Also deploy it while you are there.")
     assert.equal(startMarked(card(1)), false)
     markStart(r.file, 1, true, NOW)
-    r.board("2026-10-30T10:03:00Z", "edit", "1", "--title", "Magic WAN: merge the counts")
+    r.board("2026-10-30T10:03:00Z", "edit", "1", "--title", "Edge Link: merge the counts")
     assert.equal(startMarked(card(1)), false)
     // A move out of the Queue and back: no mark.
     markStart(r.file, 1, true, NOW)
@@ -578,7 +578,7 @@ test("markStart (the pane's s): queues a To do card marked, marks and unmarks a 
     r.board("2026-10-30T10:05:00Z", "order", "1", "top")
     assert.ok(startMarked(card(1)))
     // ls marks it in the Queue.
-    assert.match(r.board("2026-10-30T10:05:00Z", "ls", "--width", "100").stdout, /1 » Magic WAN: merge the counts +starts without asking/)
+    assert.match(r.board("2026-10-30T10:05:00Z", "ls", "--width", "100").stdout, /1 » Edge Link: merge the counts +starts without asking/)
   } finally {
     r.done()
   }
@@ -588,20 +588,20 @@ test("hooks: a marked card is started without the word check (a read-only check 
   const r = repo()
   try {
     limits(r, { max_active_jobs: 3, min_free_mb: 1000 })
-    r.board("2026-10-30T10:00:00Z", "add", "queue", "Magic WAN: check the tunnel counts", "--desc", "Read-only: compare the counts with the live data.")
+    r.board("2026-10-30T10:00:00Z", "add", "queue", "Edge Link: check the tunnel counts", "--desc", "Read-only: compare the counts with the live data.")
     r.board("2026-10-30T10:00:00Z", "add", "queue", "Build stamp: check the version is stamped correctly at merge")
     const env = hookEnv(r)
     const now = new Date("2026-10-30T10:05:00Z")
     // Unmarked: both are questions, as before.
     let reason = reasonOf(handle(stop(r.dir), env, { now }))
-    assert.match(reason, /#1 "Magic WAN: check the tunnel counts"[\s\S]*never started from the Queue/)
+    assert.match(reason, /#1 "Edge Link: check the tunnel counts"[\s\S]*never started from the Queue/)
     reason = reasonOf(handle(stop(r.dir, { stop_hook_active: true }), env, { now }))
     assert.match(reason, /#2 "Build stamp: check the version is stamped correctly at merge"[\s\S]*never started from the Queue/)
     // The user marks them (s in the pane): each is handed over again, to start without asking.
     markStart(r.file, 1, true, now)
     markStart(r.file, 2, true, now)
-    assert.match(contextOf(handle(prompt(r.dir), env, { now })), /#1 "Magic WAN: check the tunnel counts" \(marked start without asking\); #2 "Build stamp: check the version is stamped correctly at merge" \(marked start without asking\)/)
-    for (const [id, title, active] of [[1, "Magic WAN: check the tunnel counts", false], [2, "Build stamp: check the version is stamped correctly at merge", true]]) {
+    assert.match(contextOf(handle(prompt(r.dir), env, { now })), /#1 "Edge Link: check the tunnel counts" \(marked start without asking\); #2 "Build stamp: check the version is stamped correctly at merge" \(marked start without asking\)/)
+    for (const [id, title, active] of [[1, "Edge Link: check the tunnel counts", false], [2, "Build stamp: check the version is stamped correctly at merge", true]]) {
       reason = reasonOf(handle(stop(r.dir, { stop_hook_active: active }), env, { now }))
       assert.match(reason, new RegExp(`Take the next card now: #${id} "${title}"`))
       assert.match(reason, /The user marked it "start without asking": Start its job on this card with the job skill \(job-open\.mjs <repo> <slug> --brief … --report … --id \d: the card goes to Doing\) now, without asking first/)
@@ -654,15 +654,15 @@ test("hooks: a marked card is still a question when any part of its title starts
   ]
   for (const [t, d] of asked) assert.ok(needsYes(t, d, true), `${t} / ${d}`)
   const started = [
-    ["Magic WAN: check the tunnel counts", "Read-only: compare the counts with the live data."],
+    ["Edge Link: check the tunnel counts", "Read-only: compare the counts with the live data."],
     ["Build stamp: check the version is stamped correctly at merge", ""],
     ["Docs: explain how the release works", "Mentions production and the deploy script."],
-    ["Release Notes Manager: build the export", ""],
-    ["Firmware 8.5: release notes for the fixed bugs", ""],
-    ["Release notes for the 8.5 firmware", ""],
+    ["Release Notes Planner: build the export", ""],
+    ["Firmware 4.2: release notes for the fixed bugs", ""],
+    ["Release notes for the 4.2 firmware", ""],
   ]
   // Release notes are writing, not a release: never asked, marked or not.
-  for (const t of ["Firmware 8.5: release notes for the fixed bugs", "Release notes for the 8.5 firmware"]) assert.ok(!needsYes(t), t)
+  for (const t of ["Firmware 4.2: release notes for the fixed bugs", "Release notes for the 4.2 firmware"]) assert.ok(!needsYes(t), t)
   for (const [t, d] of started) {
     assert.ok(!needsYes(t, d, true), `${t} / ${d}`)
   }
@@ -684,7 +684,7 @@ test("hooks: a marked card is still a question when any part of its title starts
 test("the pane: t, Tab to To do, Enter, s queues the card marked; the Queue shows it with », and s again in its details takes the mark off", () => {
   const r = repo()
   try {
-    r.board("2026-10-30T10:00:00Z", "add", "todo", "Magic WAN: check the tunnel counts", "--desc", "Read-only: compare the counts with the live data.")
+    r.board("2026-10-30T10:00:00Z", "add", "todo", "Edge Link: check the tunnel counts", "--desc", "Read-only: compare the counts with the live data.")
     r.board("2026-10-30T10:00:00Z", "add", "queue", "Release notes: check the export columns")
     const pane = (keys) => {
       const w = spawnSync(process.execPath, [join(ROOT, "board-pane.mjs"), "--once", "--width", "100", "--height", "40", "--layout", "inbox", "--keys", keys], {
@@ -697,7 +697,7 @@ test("the pane: t, Tab to To do, Enter, s queues the card marked; the Queue show
     }
     let out = pane("t\t\t\t\rs")
     assert.match(out, /card 1 is in the Queue: it starts without asking when there is room/)
-    assert.match(out, /QUEUE \(2\) ▾[^\n]*\n +2 {3}Release notes: check the export columns[^\n]*\n +1 » Magic WAN: check the tunnel counts +starts without asking/)
+    assert.match(out, /QUEUE \(2\) ▾[^\n]*\n +2 {3}Release notes: check the export columns[^\n]*\n +1 » Edge Link: check the tunnel counts +starts without asking/)
     assert.match(out, /── card 1[\s\S]*In the Queue since just now · starts without asking[\s\S]*Back to To do \(u\)\n {2}Ask before starting \(s\)/)
     assert.deepEqual(r.queued(), [2, 1])
     assert.ok(startMarked(r.items().find((i) => i.id === 1)))

@@ -346,8 +346,8 @@ const BARE = ["Xk29fLq8w", "q8w7e6r5t4y3"]
 
 // Ordinary text that names where a secret is kept, or something else entirely: never refused.
 const FINE = [
-  "keys moved; the deploy token is in 1Password: Service-Accounts-Vault",
-  "Read it from arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:release-notes-manager/app-AbCdEf",
+  "keys moved; the deploy token is in 1Password: Shared-Accounts-Vault",
+  "Read it from arn:aws:secretsmanager:eu-west-1:123456789012:secret:release-notes-planner/app-AbCdEf",
   "CI needs the repo secret: ANTHROPIC_API_KEY set before the deploy.",
   "The proxy config reads api_key: os.environ/ANTHROPIC_API_KEY.",
   ["The AWS docs example key AK", "IAIOSFODNN7EXAMPLE is in the test fixture."].join(""),
@@ -355,8 +355,8 @@ const FINE = [
   "password: DB_PASSWORD_PROD in 1Password",
   "token: 2026-11-04 expiry",
   "Bearer auth/v2/endpoints for the API",
-  "firmware token=fw8.5.1s024",
-  "secret: release-notes-manager",
+  "firmware token=fw4.2.1s007",
+  "secret: release-notes-planner",
   "secret: prod/db-credentials",
   "the Slack token: see vars.SLACK_TOKEN in the repo settings, and secret: secrets.DEPLOY_KEY",
   'const token = "readTokenFromKeychain(name)" in the setup script',
@@ -366,7 +366,7 @@ const FINE = [
   "it reads HIDDEN_SECRET : input.last_assistant_message, and password = config.db_password",
   "Deploy token: 1Password (Dev vault)",
   "**API token:** 1Password, vault Dev",
-  "1Password: Service-Accounts-Vault, 1Password: op://Dev/deploy/token",
+  "1Password: Shared-Accounts-Vault, 1Password: op://Dev/deploy/token",
   ["access_key: AK", "IAIOSFODNN7EXAMPLE"].join(""),
   "Read it from arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db/Pw-Xy12Ab",
   'A card reaches the pane, the coordinator and Telegram: leave the secret out and say where it is kept ("the deploy token in 1Password"). --allow-wording doesn\'t change this.',
@@ -434,7 +434,7 @@ const LOOK_LIKE_IDS = [
 
 test("secretsIn: a capitals-only passphrase, a password shaped like a version and 8 to 12 hex are secrets; a real version, git's short hash and a variable's name are not", () => {
   for (const t of LOOK_LIKE_IDS) assert.equal(secretsIn(t).length, 1, t)
-  for (const t of ["firmware token=fw8.5.1s024", "token: v2.0.0-rc.1", "token: 1.2.3-beta.2", "token: 1.0.0+build.5", "api key: node18.2", "the reset token=4f2a91c link", "secret: DEPLOYTOKEN", "password: GITHUB_TOKEN"]) assert.deepEqual(secretsIn(t), [], t)
+  for (const t of ["firmware token=fw4.2.1s007", "token: v2.0.0-rc.1", "token: 1.2.3-beta.2", "token: 1.0.0+build.5", "api key: node18.2", "the reset token=4f2a91c link", "secret: DEPLOYTOKEN", "password: GITHUB_TOKEN"]) assert.deepEqual(secretsIn(t), [], t)
   // Read in time linear in the value, however its dots and marks repeat.
   const started = Date.now()
   for (const v of [`1.${"2.".repeat(40000)}!`, `1.2${"-1".repeat(40000)}!`, `1.2-rc${".1".repeat(40000)}!`]) secretsIn(`password: ${v}`)

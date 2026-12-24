@@ -32,7 +32,7 @@ mkdirSync(temp, { recursive: true })
 const state = process.env.XDG_STATE_HOME ? real(process.env.XDG_STATE_HOME) : ""
 if (state && (inside(state, account) || inside(state, "/root"))) refuse(`XDG_STATE_HOME ${state} is in the real home`)
 // Role-neutral, and blind to the live Herdr: the session running the tests may be a job's worker
-// (SFC_AGENT_ROLE=worker) in a Herdr pane (HERDR_PANE_ID, HERDR_ENV=1). A test sets what it needs.
+// (TOY_AGENT_ROLE=worker) in a Herdr pane (HERDR_PANE_ID, HERDR_ENV=1). A test sets what it needs.
 for (const key of Object.keys(process.env)) if (/_AGENT_ROLE$/.test(key) || key.startsWith("HERDR_")) delete process.env[key]
 // Nor its Claude Code session: the tests run inside one, and a SessionStart test must never
 // post into it (postToSession also refuses a socket outside the sandbox).

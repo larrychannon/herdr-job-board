@@ -78,12 +78,12 @@ const report = (t, name, body) => {
 test("card 318's shape: job-start --id and job-open's line keep an older card's Now paragraph on the card, whole", () => {
   const t = setup()
   try {
-    t.ok(T, "add", "todo", "SFC integration: phase 2", "--desc", "Four phases, in order.")
+    t.ok(T, "add", "todo", "Toy shop online: phase 2", "--desc", "Four phases, in order.")
     // As the board left it before 0.17.0: the Now paragraph in the description, no status line.
     t.patch(1, (i) => (i.desc = `Four phases, in order.\n\nNow: ${PARA}`))
     assert.ok(PARA.length > 200)
     // The two board calls job-open makes.
-    t.ok(LATER, "job-start", "sfc-phase2", "--id", "1")
+    t.ok(LATER, "job-start", "toy-phase2", "--id", "1")
     assert.match(t.item(1).desc, new RegExp(`Now: ${PARA.slice(0, 60)}`), "job-start without --desc leaves the description as it is")
     t.ok(LATER, "now", "1", "a job is working on it", "--only")
     const card = t.shown(1)
@@ -158,10 +158,10 @@ test("a Now line over 200 characters is never cut: in --desc it stays in the des
     assert.ok(t.shown(1).includes(long))
 
     // Card 318 on the live board: its long Now line, read, then edited and moved.
-    t.ok(T, "add", "todo", "SFC integration: phase 2", "--desc", "Four phases.")
+    t.ok(T, "add", "todo", "Toy shop online: phase 2", "--desc", "Four phases.")
     t.patch(2, (i) => (i.desc = `Four phases.\n\nNow: ${PARA}`))
     assert.ok(t.shown(2).includes(PARA), "shown whole when read")
-    t.ok(LATER, "edit", "2", "--title", "SFC integration: phase two")
+    t.ok(LATER, "edit", "2", "--title", "Toy shop online: phase two")
     t.ok(LATER, "move", "2", "doing")
     assert.equal(t.item(2).desc, `Four phases.\n\nNow: ${PARA}`)
     assert.equal(t.item(2).now, undefined)

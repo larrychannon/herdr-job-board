@@ -252,7 +252,7 @@
 // write with the `import` to run); a worker's write stops. A write that creates the store brings
 // in every 0.4 board on the machine first, and `import` shows (and re-tags) it until looked at.
 // Not for a board of its own (JOB_BOARD_HOME, _FILE). A worker is a job's pane: any variable
-// named *_AGENT_ROLE (JOB_AGENT_ROLE, SFC_AGENT_ROLE, …) or the one its repo's .claude/job.json
+// named *_AGENT_ROLE (JOB_AGENT_ROLE, TOY_AGENT_ROLE, …) or the one its repo's .claude/job.json
 // names (role_env), set to anything but "coordinator". Only the installed plugin (the copy in
 // Herdr's plugins folder, or HERDR_PLUGIN_ROOT) at 0.5.0 or later writes a board under your home:
 // a checkout or an older copy refuses (a trial: JOB_BOARD_HOME on a scratch folder; one under
@@ -445,9 +445,9 @@ const TAG = /^[a-z0-9][a-z0-9-]{0,6}$/
 export const PROJECT_COLORS = ["magenta", "cyan", "blue", "green", "bright magenta", "bright cyan"]
 
 /**
- * A project's short tag, at most 7 characters: its name's first part ("sfc" for
- * sfc-integration), then that part with the next parts' initials on a clash ("sfc-a" for
- * sfc-app-track), then with a number.
+ * A project's short tag, at most 7 characters: its name's first part ("toy" for
+ * toy-shop-online), then that part with the next parts' initials on a clash ("toy-a" for
+ * toy-app-track), then with a number.
  */
 export function tagFor(name, projects) {
   const taken = new Set(Object.values(projects).map((p) => p.tag))
@@ -1132,7 +1132,7 @@ export function roleEnvNames(dir) {
 /**
  * The writer's role: "" for a coordinator or a person, else the role a job's variable gives it:
  * any variable named *_AGENT_ROLE (a job started from another repo carries that repo's, e.g.
- * SFC_AGENT_ROLE in a herdr-job-board worktree), or a role_env of `dirs`' repos, set to anything
+ * TOY_AGENT_ROLE in a herdr-job-board worktree), or a role_env of `dirs`' repos, set to anything
  * but "coordinator".
  */
 export function roleOf(env, dirs = [process.cwd()]) {
@@ -1547,7 +1547,7 @@ const KEY_KIND = (word) => {
 // A variable that holds a secret, named in its place: ANTHROPIC_API_KEY, DEPLOYTOKEN. One word
 // in capitals only when it ends like such a name: XKCDHORSEBATTERYSTAPLE is a passphrase.
 const variableName = (v) => /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(v) || /^[A-Z]*(?:TOKEN|KEY|PASSWORD|PASSWD|PASS|SECRET|PAT)$/.test(v)
-// A version: dotted numbers after "v" or a short lower-case name (fw8.5.1s024, node18.2,
+// A version: dotted numbers after "v" or a short lower-case name (fw4.2.1s007, node18.2,
 // v2.0.0-rc.1), with a pre-release or build mark at most. Hunt3.14-love is a password.
 // Each mark starts at a "-", "+" or a letter, so a value is read one way only (linear time).
 const versionShape = (v) => /^(?:v|[a-z]{1,4})?\d+(?:\.\d+)+(?:[-+](?:(?:alpha|beta|rc|dev|pre|preview|snapshot|final|lts|build)(?:\.?\d+)?|[a-z]?\d+)|\.?(?:(?:alpha|beta|rc|dev|pre|preview|snapshot|final|lts|build)(?:\.?\d+)?|[a-z]\d+))*$/.test(v)
@@ -1556,8 +1556,8 @@ const lowerPath = (v) => /^[a-z0-9._-]+(?:\/[a-z0-9._-]+)+\/?$/.test(v)
 
 /**
  * Whether the value after a bare "secret:" is the secret's name, not the secret: a lower-case
- * name (release-notes-manager), a lower-case path, or a path that starts with a name
- * (release-notes-manager/app-AbCdEf). Only after "secret": after "passphrase" the same shape
+ * name (release-notes-planner), a lower-case path, or a path that starts with a name
+ * (release-notes-planner/app-AbCdEf). Only after "secret": after "passphrase" the same shape
  * is a passphrase (correct-horse-battery-staple).
  */
 const secretName = (v) => /^[a-z]+(?:[-_.][a-z]+)*$/.test(v) || lowerPath(v) || /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+\//.test(v)
@@ -1766,7 +1766,7 @@ export function cardWording(item) {
 
 /**
  * Whether a title is only a job's short name: the card's job, or one lower-case word with dashes
- * and no spaces ("daily-review-1030", "sfc-image-pin"), as job-open wrote when it had no --title.
+ * and no spaces ("daily-review-1030", "toy-image-pin"), as job-open wrote when it had no --title.
  */
 export function slugTitle(title, job = "") {
   const t = clean(title)
@@ -2229,7 +2229,7 @@ export function placeItem(state, item, where, among = null) {
 // deploys #410, #415"; "waits for the deploy on #417"). Under any other card a card is a part of
 // it, and that card waits on it ("for #253 Node health"; "#253 now waits on #230").
 
-/** Whether a card's title says it deploys: "Release Notes Manager: deploy the three merged changes". */
+/** Whether a card's title says it deploys: "Release Notes Planner: deploy the three merged changes". */
 export function deploysTitle(title) {
   const t = clean(title)
   const action = t.includes(": ") ? t.slice(t.lastIndexOf(": ") + 2) : t
@@ -2868,7 +2868,7 @@ function keepEarlier(item, text) {
 
 /**
  * What add, edit and job-start with --parent print: " · for #253 Node health", or under a deploy
- * " · waits for the deploy on #417 Release Notes Manager" (deploysTitle).
+ * " · waits for the deploy on #417 Release Notes Planner" (deploysTitle).
  */
 function parentNote(state, item) {
   const parent = state.items.find((i) => i.id === item.parent)
@@ -5213,7 +5213,7 @@ export function renderBoard(view, opts = {}) {
   const elsewhere = view.filter ? view.hidden?.waiting || 0 : 0
   if (form === "row" && elsewhere) name.push({ t: layout === "compact" ? ` (+${elsewhere} other)` : `  (+${elsewhere} in other projects)`, s: "dim" })
   const out = [pad(paint(name, width - clock.length - 1), width - clock.length) + paint([{ t: clock, s: "dim" }], clock.length).text]
-  // The project strip: "Projects: ▸all  sfc 3  ai 1  herdr  home", each a click target, with
+  // The project strip: "Projects: ▸all  toy 3  ai 1  herdr  home", each a click target, with
   // the keys on the right when they fit.
   const stripHits = []
   const showStrip = strip.length > 1 || Boolean(view.filter)
@@ -6222,7 +6222,7 @@ export function noFrontReason(state, live = null) {
 
 const tagOf = (state, project) => state.projects?.[project]?.tag || project || ""
 
-/** A coordinator pane in words: "sfc coordinator (w4:p6)", by the project it wrote from. */
+/** A coordinator pane in words: "toy coordinator (w4:p6)", by the project it wrote from. */
 export function coordinatorName(state, pane) {
   const tag = tagOf(state, state.coordinators?.[pane]?.project)
   return `${tag ? `${tag} ` : ""}coordinator (${pane})`
@@ -9199,7 +9199,7 @@ function retagImported(state, isImported, ctx, result) {
   for (const item of cards) {
     if (item.column === "done" || chosen.has(item.id)) continue
     const byAgent = item.job && agentProject.get(item.job)
-    // A title that names its own project too ("Bring sfc-app-track into sfc-integration") stays.
+    // A title that names its own project too ("Bring toy-app-track into toy-shop-online") stays.
     const byTitle = !namesProject(item.title, item.project) && names.find((n) => n !== item.project && namesProject(item.title, n))
     const to = byAgent && byAgent !== item.project ? byAgent : byTitle
     if (to) result.proposals.push({ id: item.id, title: item.title, project: to })
@@ -9258,7 +9258,7 @@ function importSource(path, env, state) {
   return { file, id: projectAt(dirname(file), env) }
 }
 
-/** Herdr's workspaces by label: { "sfc-integration" → "w4" }. Empty outside Herdr. */
+/** Herdr's workspaces by label: { "toy-shop-online" → "w4" }. Empty outside Herdr. */
 function workspacesByLabel(env) {
   if (!inHerdr(env)) return new Map()
   const spaces = herdr(["workspace", "list"], env, { quiet: true })?.result?.workspaces || []
@@ -10834,7 +10834,7 @@ function readResultFile(path) {
 }
 
 /**
- * `get`'s text for one card: "card 12 · waiting on you · project sfc", then its title, job,
+ * `get`'s text for one card: "card 12 · waiting on you · project toy", then its title, job,
  * status line, question, buttons (the suggested one marked), description and result, each whole,
  * under its label. Fields it doesn't have are left out.
  */

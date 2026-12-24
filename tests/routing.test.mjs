@@ -68,46 +68,46 @@ test("routeAnswer: the owner while it runs, else the project's newest live coord
   const state = {
     front: "",
     panes: {},
-    projects: { "sfc-integration": { tag: "sfc" }, "ai-config": { tag: "ai" } },
+    projects: { "toy-shop-online": { tag: "toy" }, "ai-config": { tag: "ai" } },
     coordinators: {
-      "w4:p6": { project: "sfc-integration", seen: "2026-10-19T10:00:00Z" },
-      "w4:p7": { project: "sfc-integration", seen: "2026-10-19T11:00:00Z" },
+      "w4:p6": { project: "toy-shop-online", seen: "2026-10-19T10:00:00Z" },
+      "w4:p7": { project: "toy-shop-online", seen: "2026-10-19T11:00:00Z" },
       "wA:p1": { project: "ai-config", seen: "2026-10-19T09:00:00Z" },
     },
   }
   const agents = (...panes) => panes.map((pane_id) => ({ pane_id }))
-  const sfc = { id: 170, project: "sfc-integration", origin: "w4:p6" }
-  assert.deepEqual(routeAnswer(state, sfc, agents("w4:p6", "w4:p7")), { pane: "w4:p6", to: "sfc coordinator (w4:p6)", second: false })
-  assert.deepEqual(routeAnswer(state, sfc, agents("w4:p7")), { pane: "w4:p7", to: "sfc coordinator (w4:p7)", second: false }, "the owner is gone: the project's newest")
+  const toy = { id: 170, project: "toy-shop-online", origin: "w4:p6" }
+  assert.deepEqual(routeAnswer(state, toy, agents("w4:p6", "w4:p7")), { pane: "w4:p6", to: "toy coordinator (w4:p6)", second: false })
+  assert.deepEqual(routeAnswer(state, toy, agents("w4:p7")), { pane: "w4:p7", to: "toy coordinator (w4:p7)", second: false }, "the owner is gone: the project's newest")
   const ai = { id: 9, project: "ai-config", origin: "wA:p1" }
   const viaFront = routeAnswer(state, ai, agents("w4:p6"), { fallback: "w4:p6" })
-  assert.deepEqual(viaFront, { pane: "w4:p6", to: "sfc coordinator (w4:p6)", second: true })
-  assert.equal(secondPressNote(state, ai, viaFront, "Go"), "no ai coordinator is running: press Go again to send it to the board's coordinator (sfc, pane w4:p6)")
+  assert.deepEqual(viaFront, { pane: "w4:p6", to: "toy coordinator (w4:p6)", second: true })
+  assert.equal(secondPressNote(state, ai, viaFront, "Go"), "no ai coordinator is running: press Go again to send it to the board's coordinator (toy, pane w4:p6)")
   assert.deepEqual(routeAnswer(state, ai, agents()), { error: "no ai coordinator is running; start one there, or use Other… (no front coordinator: none set, and no pane has opened the board; board.mjs front, from a coordinator's pane, sets one)" })
   // A card nobody owns, with a fallback of its own project (or one that never wrote): straight away, as in 0.4.
-  assert.equal(routeAnswer(state, { id: 1, project: "sfc-integration", origin: "" }, agents("w4:p6"), { fallback: "w4:p6" }).second, false)
+  assert.equal(routeAnswer(state, { id: 1, project: "toy-shop-online", origin: "" }, agents("w4:p6"), { fallback: "w4:p6" }).second, false)
   assert.equal(routeAnswer(state, { id: 1, project: "ai-config", origin: "" }, agents("w9:p1"), { fallback: "w9:p1" }).second, false)
   assert.equal(routeAnswer(state, { id: 1, project: "ai-config", origin: "" }, agents("w4:p6"), { fallback: "w4:p6" }).second, true)
   // No agent list (Herdr not asked): the owner or the fallback as they are.
-  assert.equal(routeAnswer(state, sfc, null).pane, "w4:p6")
+  assert.equal(routeAnswer(state, toy, null).pane, "w4:p6")
   // The front: `front`, else the pane that last opened the board.
   assert.equal(frontOf({ front: "", panes: { "w4:t1": { pane: "w4:p9", origin: "w4:p6", at: "2026-10-19T10:00:00Z" }, "w8:t1": { pane: "w8:p3", origin: "w8:p1", at: "2026-10-19T11:00:00Z" }, old: "w1:p1" } }), "w8:p1")
   assert.equal(frontOf({ front: "w4:p6", panes: { x: { origin: "w8:p1", at: "z" } } }), "w4:p6")
   // The text: the tag before the title; from Telegram, said so.
-  assert.equal(answerText({ id: 170, tag: "sfc", title: "magicwan v343 fleet rollout: approve the waves" }, "Go"), "Board card 170 (sfc · magicwan v343 fleet rollout: approve the waves): Go")
-  assert.equal(answerText({ id: 170, tag: "sfc", title: "t" }, "LON only first", "telegram"), "Board card 170 (sfc · t): LON only first (from Telegram)")
+  assert.equal(answerText({ id: 170, tag: "toy", title: "edgelink v217 fleet rollout: approve the waves" }, "Go"), "Board card 170 (toy · edgelink v217 fleet rollout: approve the waves): Go")
+  assert.equal(answerText({ id: 170, tag: "toy", title: "t" }, "ELM only first", "telegram"), "Board card 170 (toy · t): ELM only first (from Telegram)")
 })
 
 test("buttons end to end: to the owner, then the project's coordinator; another project's coordinator only on a second press; the card says where it went", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
-    // The ai coordinator (wA:p1) asks; the sfc coordinator (w4:p6) opened the board.
+    // The ai coordinator (wA:p1) asks; the toy coordinator (w4:p6) opened the board.
     h.live("w4:p6", "wA:p1", "w4:p7")
     h.ok(ai, ["add", "waiting", "Guard v5: approve", "--ask", "go?", "--option", "Go", "--option", "Not now", "--allow-wording"], h.at("wA:p1"))
-    h.ok(sfc, ["add", "todo", "sfc card"], h.at("w4:p6"))
-    let r = h.pane(sfc, "\x1b[C\r", "w4:p6")
+    h.ok(toy, ["add", "todo", "toy card"], h.at("w4:p6"))
+    let r = h.pane(toy, "\x1b[C\r", "w4:p6")
     assert.deepEqual(h.prompts(), [["agent", "prompt", "wA:p1", "Board card 1 (ai · Guard v5: approve): Go"]], "to its owner, not the pane's coordinator")
     assert.deepEqual([h.card(1).column, h.card(1).answered.to], ["doing", "ai coordinator (wA:p1)"])
     assert.match(h.ok(ai, ["get", "1"], h.at("wA:p1")), /^Now: your press "Go": being carried out/m)
@@ -116,27 +116,27 @@ test("buttons end to end: to the owner, then the project's coordinator; another 
     // A new card goes on top of its section, so it is the first one selected.
     h.ok(ai, ["add", "waiting", "Second question", "--option", "Yes", "--allow-wording"], h.at("wA:p1"))
     h.live("w4:p6")
-    r = h.pane(sfc, "\x1b[C\r", "w4:p6")
+    r = h.pane(toy, "\x1b[C\r", "w4:p6")
     assert.equal(h.prompts().length, 0)
-    assert.match(flat(r.stdout), /no ai coordinator is running: press Yes again to send it to the board's coordinator \(sfc, pane w4:p6\)/)
-    r = h.pane(sfc, "\x1b[C\r\r", "w4:p6")
+    assert.match(flat(r.stdout), /no ai coordinator is running: press Yes again to send it to the board's coordinator \(toy, pane w4:p6\)/)
+    r = h.pane(toy, "\x1b[C\r\r", "w4:p6")
     assert.deepEqual(h.prompts(), [["agent", "prompt", "w4:p6", "Board card 3 (ai · Second question): Yes"]])
-    assert.equal(h.card(3).answered.to, "sfc coordinator (w4:p6)")
+    assert.equal(h.card(3).answered.to, "toy coordinator (w4:p6)")
 
     // No coordinator at all: couldn't send, nothing sent.
     h.ok(ai, ["add", "waiting", "Third", "--option", "Ok", "--allow-wording"], h.at("wA:p1"))
     h.live()
-    r = h.pane(sfc, "\x1b[C\r\r", "w4:p6")
+    r = h.pane(toy, "\x1b[C\r\r", "w4:p6")
     assert.equal(h.prompts().length, 0)
     assert.match(flat(r.stdout), /couldn't send: no ai coordinator is running; start one there, or use Other…/)
 
-    // The owner gone, another sfc coordinator running: an sfc card goes to it at once.
+    // The owner gone, another toy coordinator running: an toy card goes to it at once.
     h.live("w4:p7")
-    h.ok(sfc, ["add", "todo", "x"], h.at("w4:p7"))
-    h.ok(sfc, ["add", "waiting", "sfc question", "--option", "Ship", "--allow-wording"], h.at("w4:p6"))
+    h.ok(toy, ["add", "todo", "x"], h.at("w4:p7"))
+    h.ok(toy, ["add", "waiting", "toy question", "--option", "Ship", "--allow-wording"], h.at("w4:p6"))
     h.live("w4:p7", "w4:p9")
-    r = h.pane(sfc, "\x1b[C\r", "w4:p9")
-    assert.deepEqual(h.prompts(), [["agent", "prompt", "w4:p7", "Board card 6 (sfc · sfc question): Ship"]])
+    r = h.pane(toy, "\x1b[C\r", "w4:p9")
+    assert.deepEqual(h.prompts(), [["agent", "prompt", "w4:p7", "Board card 6 (toy · toy question): Ship"]])
   } finally {
     h.done()
   }
@@ -146,11 +146,11 @@ test("routeAnswer: with the owner, its project's coordinators and the front all 
   const state = {
     front: "w9:p1",
     panes: { "w9:t1": { pane: "w9:p2", origin: "w9:p1", at: "2026-11-04T17:00:00Z" } },
-    projects: { "ai-config": { tag: "ai" }, work: { tag: "work" }, "sfc-integration": { tag: "sfc" } },
+    projects: { "ai-config": { tag: "ai" }, work: { tag: "work" }, "toy-shop-online": { tag: "toy" } },
     coordinators: {
       "wA:p1": { project: "ai-config", seen: "2026-11-04T17:40:00Z" },
       "w2:p1": { project: "work", seen: "2026-11-04T18:10:00Z" },
-      "w4:p6": { project: "sfc-integration", seen: "2026-11-04T18:00:00Z" },
+      "w4:p6": { project: "toy-shop-online", seen: "2026-11-04T18:00:00Z" },
     },
   }
   const agents = (...panes) => panes.map((pane_id) => ({ pane_id }))
@@ -220,40 +220,40 @@ test("buttons after a restart: the card's owner, the front and the opener are go
 test("answer: a label (any case), a button's number or free text; routed like a press; --front for another project's coordinator; refused for workers", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
     h.live("w4:p6", "wA:p1")
-    h.ok(sfc, ["add", "waiting", "magicwan v343 fleet rollout: approve the waves", "--option", "Go", "--option", "LON only first", "--option", "Not today", "--allow-wording"], h.at("w4:p6"))
+    h.ok(toy, ["add", "waiting", "edgelink v217 fleet rollout: approve the waves", "--option", "Go", "--option", "ELM only first", "--option", "Not today", "--allow-wording"], h.at("w4:p6"))
     h.ok(ai, ["add", "waiting", "Git access: pick", "--option", "Tokens", "--allow-wording"], h.at("wA:p1"))
-    h.ok(sfc, ["front"], h.at("w4:p6"))
+    h.ok(toy, ["front"], h.at("w4:p6"))
     // The front (w4:p6) relays Telegram replies.
-    assert.equal(h.ok(sfc, ["answer", "2", "tokens", "--from", "telegram"], h.at("w4:p6")).trim(), 'sent to ai coordinator (wA:p1): Tokens\ncard 2 → doing: your press "Tokens": being carried out')
+    assert.equal(h.ok(toy, ["answer", "2", "tokens", "--from", "telegram"], h.at("w4:p6")).trim(), 'sent to ai coordinator (wA:p1): Tokens\ncard 2 → doing: your press "Tokens": being carried out')
     assert.deepEqual(h.prompts().at(-1), ["agent", "prompt", "wA:p1", "Board card 2 (ai · Git access: pick): Tokens (from Telegram)"])
     assert.deepEqual([h.card(2).column, h.card(2).answered.label, h.card(2).answered.from, h.card(2).answered.to], ["doing", "Tokens", "telegram", "ai coordinator (wA:p1)"])
     // The front owns card 1: nothing is sent to itself; it acts.
-    assert.match(h.ok(sfc, ["answer", "1", "2"], h.at("w4:p6")), /^card 1 is this pane's \(sfc coordinator \(w4:p6\)\): act on it here: LON only first$/m)
+    assert.match(h.ok(toy, ["answer", "1", "2"], h.at("w4:p6")), /^card 1 is this pane's \(toy coordinator \(w4:p6\)\): act on it here: ELM only first$/m)
     assert.equal(h.prompts().length, 1)
     // Free text, up to 300 characters.
     h.ok(ai, ["add", "waiting", "Free", "--ask", "say", "--allow-wording"], h.at("wA:p1"))
-    assert.match(h.ok(sfc, ["answer", "3", "keep as is, thanks"], h.at("w4:p6")), /^sent to ai coordinator \(wA:p1\): keep as is, thanks$/m)
+    assert.match(h.ok(toy, ["answer", "3", "keep as is, thanks"], h.at("w4:p6")), /^sent to ai coordinator \(wA:p1\): keep as is, thanks$/m)
     // Each answer took its card off Waiting (0.19.0): new questions bring them back.
     h.ok(ai, ["move", "3", "waiting", "--ask", "say again", "--allow-wording"], h.at("wA:p1"))
     h.ok(ai, ["move", "2", "waiting", "--ask", "pick again", "--option", "Tokens", "--allow-wording"], h.at("wA:p1"))
-    h.ok(sfc, ["move", "1", "waiting", "--ask", "which waves?", "--option", "Go", "--option", "Not today", "--allow-wording"], h.at("w4:p6"))
-    assert.equal(h.run(sfc, ["answer", "3", "x".repeat(301)], h.at("w4:p6")).status, 2)
+    h.ok(toy, ["move", "1", "waiting", "--ask", "which waves?", "--option", "Go", "--option", "Not today", "--allow-wording"], h.at("w4:p6"))
+    assert.equal(h.run(toy, ["answer", "3", "x".repeat(301)], h.at("w4:p6")).status, 2)
     // The ai coordinator is gone: the front gets it only with --front.
     h.live("w4:p6")
-    const refused = h.run(sfc, ["answer", "2", "Tokens"], h.at("w4:p6"))
+    const refused = h.run(toy, ["answer", "2", "Tokens"], h.at("w4:p6"))
     assert.equal(refused.status, 1)
-    assert.match(refused.stderr, /no ai coordinator is running; nothing sent\. To send it to the board's coordinator \(sfc, pane w4:p6\): add --front/)
-    assert.match(h.ok(sfc, ["answer", "2", "Tokens", "--front"], h.at("w4:p6")), /card 2 is this pane's/)
+    assert.match(refused.stderr, /no ai coordinator is running; nothing sent\. To send it to the board's coordinator \(toy, pane w4:p6\): add --front/)
+    assert.match(h.ok(toy, ["answer", "2", "Tokens", "--front"], h.at("w4:p6")), /card 2 is this pane's/)
     // Workers never answer; not a Waiting card; not in Herdr.
-    const worker = h.run(sfc, ["answer", "1", "Go"], h.at("w4:p51", { SFC_AGENT_ROLE: "worker" }))
+    const worker = h.run(toy, ["answer", "1", "Go"], h.at("w4:p51", { TOY_AGENT_ROLE: "worker" }))
     assert.equal(worker.status, 2)
     assert.match(worker.stderr, /answer is the coordinator's; a worker doesn't send answers/)
-    h.ok(sfc, ["add", "todo", "not waiting"], h.at("w4:p6"))
-    assert.match(h.run(sfc, ["answer", "4", "x"], h.at("w4:p6")).stderr, /isn't waiting on you/)
-    assert.match(h.run(sfc, ["answer", "1", "Go"]).stderr, /answer sends through Herdr/)
+    h.ok(toy, ["add", "todo", "not waiting"], h.at("w4:p6"))
+    assert.match(h.run(toy, ["answer", "4", "x"], h.at("w4:p6")).stderr, /isn't waiting on you/)
+    assert.match(h.run(toy, ["answer", "1", "Go"]).stderr, /answer sends through Herdr/)
   } finally {
     h.done()
   }
@@ -275,24 +275,24 @@ test("front: by default the pane that last opened the board", () => {
 test("ls and json: this project's cards and the ones this pane owns by default; --project P, --project all", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
-    h.ok(sfc, ["add", "todo", "sfc one"])
+    h.ok(toy, ["add", "todo", "toy one"])
     h.ok(ai, ["add", "todo", "ai one"])
-    h.ok(sfc, ["add", "todo", "ai card the sfc coordinator owns", "--project", "ai-config"], h.at("w4:p6"))
-    const mine = h.ok(sfc, ["ls", "--width", "80"])
-    assert.match(mine, /^Job board · sfc-integration/m)
-    assert.match(mine, /sfc one/)
+    h.ok(toy, ["add", "todo", "ai card the toy coordinator owns", "--project", "ai-config"], h.at("w4:p6"))
+    const mine = h.ok(toy, ["ls", "--width", "80"])
+    assert.match(mine, /^Job board · toy-shop-online/m)
+    assert.match(mine, /toy one/)
     assert.doesNotMatch(mine, /ai one/)
     assert.match(mine, /^\+2 open cards in other projects: board\.mjs ls --project all$/m)
-    assert.match(h.ok(sfc, ["ls", "--width", "80"], h.at("w4:p6")), /ai card the sfc coordinator owns/, "owned by this pane")
-    assert.match(h.ok(sfc, ["ls", "--width", "80", "--project", "ai"]), /ai one/)
-    assert.match(h.ok(sfc, ["ls", "--width", "80", "--project", "all"]), /^Job board · all projects/m)
-    const json = JSON.parse(h.ok(sfc, ["json"]))
-    assert.deepEqual([json.version, json.scope, json.items.map((i) => i.id)], [2, "sfc-integration", [1]])
+    assert.match(h.ok(toy, ["ls", "--width", "80"], h.at("w4:p6")), /ai card the toy coordinator owns/, "owned by this pane")
+    assert.match(h.ok(toy, ["ls", "--width", "80", "--project", "ai"]), /ai one/)
+    assert.match(h.ok(toy, ["ls", "--width", "80", "--project", "all"]), /^Job board · all projects/m)
+    const json = JSON.parse(h.ok(toy, ["json"]))
+    assert.deepEqual([json.version, json.scope, json.items.map((i) => i.id)], [2, "toy-shop-online", [1]])
     assert.ok(json.projects["ai-config"], "projects come along")
-    assert.equal(JSON.parse(h.ok(sfc, ["json", "--project", "all"])).items.length, 3)
-    assert.equal(h.run(sfc, ["json", "--project", "nope"]).status, 2)
+    assert.equal(JSON.parse(h.ok(toy, ["json", "--project", "all"])).items.length, 3)
+    assert.equal(h.run(toy, ["json", "--project", "nope"]).status, 2)
   } finally {
     h.done()
   }
@@ -301,20 +301,20 @@ test("ls and json: this project's cards and the ones this pane owns by default; 
 test("hooks: the reminder shows this coordinator's Waiting cards and counts the others; Stop isn't satisfied by another coordinator's write", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
-    h.ok(sfc, ["add", "waiting", "sfc question"], h.at("w4:p6"))
+    h.ok(toy, ["add", "waiting", "toy question"], h.at("w4:p6"))
     h.ok(ai, ["add", "waiting", "ai question"], h.at("wA:p1"))
-    h.ok(sfc, ["add", "waiting", "ai card owned by sfc's pane", "--project", "ai-config"], h.at("w4:p6"))
+    h.ok(toy, ["add", "waiting", "ai card owned by toy's pane", "--project", "ai-config"], h.at("w4:p6"))
     const env = { HERDR_ENV: "1", HERDR_PANE_ID: "w4:p6", HOME: h.base }
-    const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: sfc, prompt: "hi" }
+    const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: toy, prompt: "hi" }
     const text = JSON.parse(handle(prompt, env).stdout).hookSpecificOutput.additionalContext
-    assert.match(text, /#1 "sfc question"; #3 "ai card owned by sfc's pane"\./)
+    assert.match(text, /#1 "toy question"; #3 "ai card owned by toy's pane"\./)
     assert.doesNotMatch(text, /ai question/)
     assert.match(text, /\+1 waiting in other projects \(not yours; the board shows them\)\./)
     // Stop: the reply asks something; only the ai coordinator wrote a Waiting card meanwhile.
     h.ok(ai, ["add", "waiting", "another ai question"], h.at("wA:p1"))
-    const stop = { hook_event_name: "Stop", session_id: "s1", cwd: sfc, stop_hook_active: false, last_assistant_message: "Built it.\n\nShip it now?" }
+    const stop = { hook_event_name: "Stop", session_id: "s1", cwd: toy, stop_hook_active: false, last_assistant_message: "Built it.\n\nShip it now?" }
     assert.equal(JSON.parse(handle(stop, env).stdout).decision, "block", "another coordinator's card doesn't count")
     // The pure pieces.
     const state = { items: [{ id: 1, project: "a", column: "waiting", updated: "x" }, { id: 2, project: "b", column: "waiting", updated: "y" }] }
@@ -332,14 +332,14 @@ test("hooks: the reminder shows this coordinator's Waiting cards and counts the 
 test("sidebar: each workspace counts its own cards; only the workspaces whose text changed are reported; token reports every one", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
     h.live("w4:p6", "wA:p1")
     const reports = () => h.log().filter((a) => a[0] === "workspace" && a[1] === "report-metadata").map((a) => [a[2], a.slice(5).join(" ")])
-    h.ok(sfc, ["add", "waiting", "sfc q"], h.at("w4:p6"))
+    h.ok(toy, ["add", "waiting", "toy q"], h.at("w4:p6"))
     h.ok(ai, ["add", "todo", "ai todo"], h.at("wA:p1"))
-    // The sfc coordinator starts an ai job in workspace w4: counted in w4 (where it runs) and in wA (ai's).
-    h.ok(sfc, ["job-start", "guard", "--title", "Test guard: build", "--project", "ai-config"], h.at("w4:p6"))
+    // The toy coordinator starts an ai job in workspace w4: counted in w4 (where it runs) and in wA (ai's).
+    h.ok(toy, ["job-start", "guard", "--title", "Test guard: build", "--project", "ai-config"], h.at("w4:p6"))
     const state = h.state()
     assert.equal(tokenFor(state, null, "w4"), "1 doing · 1 needs you")
     assert.equal(tokenFor(state, null, "wA"), "1 doing · 1 to do")
@@ -354,10 +354,10 @@ test("sidebar: each workspace counts its own cards; only the workspaces whose te
       ["wA", "--token board=1 doing · 1 to do"],
     ])
     // A write that changes nothing in a workspace's count: only the writer's own is reported again.
-    h.ok(sfc, ["edit", "1", "--desc", "more words"], h.at("w4:p6"))
+    h.ok(toy, ["edit", "1", "--desc", "more words"], h.at("w4:p6"))
     assert.deepEqual(reports().slice(4), [["w4", "--token board=1 doing · 1 needs you"]])
     // `token`: every workspace, and this one's text printed.
-    assert.equal(h.ok(sfc, ["token"], h.at("w4:p6")).trim(), "1 doing · 1 needs you")
+    assert.equal(h.ok(toy, ["token"], h.at("w4:p6")).trim(), "1 doing · 1 needs you")
     assert.equal(reports().length, 7)
   } finally {
     h.done()
@@ -389,26 +389,26 @@ test("an empty HOME is refused (the store and the migration would land in the cu
 test("orphans: an unowned card re-tagged to a project with no coordinator is the front's: its reminder lists it, ls shows it, editing it claims it, and Stop counts it", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     h.repo("ai-config")
     // A person (no Herdr) wrote the cards: nobody owns them. Card 2 was re-tagged to ai-config.
-    h.ok(sfc, ["add", "todo", "sfc card"])
-    h.ok(sfc, ["add", "waiting", "Git access on the LXC: narrower tokens instead of Touch-ID: pick", "--ask", "pick one", "--allow-wording"])
-    h.ok(sfc, ["retag", "2", "ai-config"])
+    h.ok(toy, ["add", "todo", "toy card"])
+    h.ok(toy, ["add", "waiting", "Git access on the VPS: narrower tokens instead of Touch-ID: pick", "--ask", "pick one", "--allow-wording"])
+    h.ok(toy, ["retag", "2", "ai-config"])
     assert.deepEqual([h.card(2).project, h.card(2).origin], ["ai-config", ""])
-    // The sfc coordinator (w4:p6) opened the board: it is the front; no ai-config coordinator runs.
+    // The toy coordinator (w4:p6) opened the board: it is the front; no ai-config coordinator runs.
     h.live("w4:p6")
-    h.ok(sfc, ["front"], h.at("w4:p6"))
+    h.ok(toy, ["front"], h.at("w4:p6"))
     const env = { HERDR_ENV: "1", HERDR_PANE_ID: "w4:p6", HERDR_BIN_PATH: FAKE_HERDR, FAKE_HERDR_STATE: h.fake, HOME: h.base }
-    const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: sfc, prompt: "hi" }
-    assert.match(JSON.parse(handle(prompt, env).stdout).hookSpecificOutput.additionalContext, /#2 "Git access on the LXC/)
-    assert.match(h.ok(sfc, ["ls", "--width", "100"], h.at("w4:p6")), /Git access on the LXC/)
+    const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: toy, prompt: "hi" }
+    assert.match(JSON.parse(handle(prompt, env).stdout).hookSpecificOutput.additionalContext, /#2 "Git access on the VPS/)
+    assert.match(h.ok(toy, ["ls", "--width", "100"], h.at("w4:p6")), /Git access on the VPS/)
     // Another pane, not the front: only counted.
     assert.doesNotMatch(JSON.parse(handle(prompt, { ...env, HERDR_PANE_ID: "w4:p7" }).stdout).hookSpecificOutput.additionalContext, /#2/)
     // The coordinator works on it and asks the user: the edit claims it, and Stop doesn't block.
-    h.ok(sfc, ["edit", "2", "--desc", "Waiting for the answer.\nNow: the work is ready; the answer decides what happens next.", "--ask", "tokens or Touch-ID?", "--project", "ai-config"], h.at("w4:p6"))
+    h.ok(toy, ["edit", "2", "--desc", "Waiting for the answer.\nNow: the work is ready; the answer decides what happens next.", "--ask", "tokens or Touch-ID?", "--project", "ai-config"], h.at("w4:p6"))
     assert.equal(h.card(2).origin, "w4:p6")
-    const stop = { hook_event_name: "Stop", session_id: "s1", cwd: sfc, stop_hook_active: false, last_assistant_message: "Tokens or Touch-ID?" }
+    const stop = { hook_event_name: "Stop", session_id: "s1", cwd: toy, stop_hook_active: false, last_assistant_message: "Tokens or Touch-ID?" }
     assert.equal(handle(stop, env).stdout, "")
     // A live ai-config coordinator appears: the card is its project's again for everyone but its owner.
     h.ok(h.repo("ai-config-2"), ["ls"])
@@ -420,21 +420,21 @@ test("orphans: an unowned card re-tagged to a project with no coordinator is the
 test("Stop counts a card this pane changed this turn, even one it doesn't own; import --retag gives unowned cards to the importing coordinator", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
     h.live("w4:p6", "wA:p1")
     h.ok(ai, ["add", "waiting", "ai question"], h.at("wA:p1"))
     const env = { HERDR_ENV: "1", HERDR_PANE_ID: "w4:p6", HERDR_BIN_PATH: FAKE_HERDR, FAKE_HERDR_STATE: h.fake, HOME: h.base }
-    handle({ hook_event_name: "UserPromptSubmit", session_id: "s2", cwd: sfc, prompt: "hi" }, env)
-    h.ok(sfc, ["edit", "1", "--desc", "Waiting for the answer.\nNow: the work is ready; the answer decides what happens next.", "--ask", "now?", "--project", "ai-config", "--allow-wording"], h.at("w4:p6"))
+    handle({ hook_event_name: "UserPromptSubmit", session_id: "s2", cwd: toy, prompt: "hi" }, env)
+    h.ok(toy, ["edit", "1", "--desc", "Waiting for the answer.\nNow: the work is ready; the answer decides what happens next.", "--ask", "now?", "--project", "ai-config", "--allow-wording"], h.at("w4:p6"))
     assert.equal(h.card(1).by, "w4:p6")
     assert.equal(h.card(1).origin, "wA:p1", "owned by its live coordinator: not claimed")
-    assert.equal(handle({ hook_event_name: "Stop", session_id: "s2", cwd: sfc, stop_hook_active: false, last_assistant_message: "Now?" }, env).stdout, "")
+    assert.equal(handle({ hook_event_name: "Stop", session_id: "s2", cwd: toy, stop_hook_active: false, last_assistant_message: "Now?" }, env).stdout, "")
 
     // import --retag by a coordinator: the re-tagged unowned card is its.
     const h2 = home()
     try {
-      const s2 = h2.repo("sfc-integration")
+      const s2 = h2.repo("toy-shop-online")
       h2.repo("ai-config")
       const legacyFile = join(s2, ".git", "job-board.json")
       writeFileSync(legacyFile, JSON.stringify({ version: 1, next_id: 205, items: [{ id: 204, title: "Git access", column: "waiting", created: "2026-10-18T09:00:00.000Z", since: "2026-10-18T09:00:00.000Z", updated: "2026-10-18T09:00:00.000Z" }] }))
@@ -452,7 +452,7 @@ test("routing only reaches a coordinator: a job's worker in an owner's pane, a g
   const state = {
     front: "w4:p6",
     panes: { "w4:t1": { pane: "w4:p9", origin: "w8:p1", at: "2026-10-19T11:00:00Z" } },
-    projects: { s: { tag: "sfc" } },
+    projects: { s: { tag: "toy" } },
     coordinators: { "w4:p6": { project: "s", seen: "a" } },
     items: [{ id: 1, project: "s", origin: "w4:p6", job: "usage-redesign" }],
   }
@@ -467,28 +467,28 @@ test("routing only reaches a coordinator: a job's worker in an owner's pane, a g
 test("sidebar after a Herdr restart: every workspace is reported again; and again after 10 minutes", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     const ai = h.repo("ai-config")
     h.live("w4:p6", "wA:p1")
     const socket = join(h.base, "herdr.sock")
     writeFileSync(socket, "")
     const at = (pane) => h.at(pane, { HERDR_SOCKET_PATH: socket })
     const reports = () => h.log().filter((a) => a[1] === "report-metadata").map((a) => a[2])
-    h.ok(sfc, ["add", "waiting", "q"], at("w4:p6"))
+    h.ok(toy, ["add", "waiting", "q"], at("w4:p6"))
     h.ok(ai, ["add", "todo", "t"], at("wA:p1"))
     assert.deepEqual(reports(), ["w4", "wA"])
-    h.ok(sfc, ["edit", "1", "--desc", "x"], at("w4:p6"))
+    h.ok(toy, ["edit", "1", "--desc", "x"], at("w4:p6"))
     assert.deepEqual(reports().slice(2), ["w4"], "the writer's own only")
     // Herdr restarted: a new socket. Every workspace's token is reported again.
     rmSync(socket)
     writeFileSync(socket, "")
-    h.ok(sfc, ["edit", "1", "--desc", "y"], at("w4:p6"))
+    h.ok(toy, ["edit", "1", "--desc", "y"], at("w4:p6"))
     assert.deepEqual(reports().slice(3).sort(), ["w4", "wA"])
     // Reported long ago: again.
     const kept = JSON.parse(readFileSync(join(h.store, "tokens.json"), "utf8"))
     kept.at.wA = "2026-01-01T00:00:00.000Z"
     writeFileSync(join(h.store, "tokens.json"), JSON.stringify(kept))
-    h.ok(sfc, ["edit", "1", "--desc", "z"], at("w4:p6"))
+    h.ok(toy, ["edit", "1", "--desc", "z"], at("w4:p6"))
     assert.deepEqual(reports().slice(5).sort(), ["w4", "wA"])
   } finally {
     h.done()
@@ -498,14 +498,14 @@ test("sidebar after a Herdr restart: every workspace is reported again; and agai
 test("answer: a bare number past the last button is refused; json says how many cards it hides", () => {
   const h = home()
   try {
-    const sfc = h.repo("sfc-integration")
+    const toy = h.repo("toy-shop-online")
     h.live("w4:p6")
-    h.ok(sfc, ["add", "waiting", "Pick", "--option", "A", "--option", "B", "--allow-wording"], h.at("w4:p6"))
-    const r = h.run(sfc, ["answer", "1", "3"], h.at("w4:p6"))
+    h.ok(toy, ["add", "waiting", "Pick", "--option", "A", "--option", "B", "--allow-wording"], h.at("w4:p6"))
+    const r = h.run(toy, ["answer", "1", "3"], h.at("w4:p6"))
     assert.equal(r.status, 2)
     assert.match(r.stderr, /card 1 has 2 buttons; 3 is none of them/)
     h.ok(h.repo("other"), ["add", "todo", "elsewhere"])
-    assert.equal(JSON.parse(h.ok(sfc, ["json"])).hidden, 1)
+    assert.equal(JSON.parse(h.ok(toy, ["json"])).hidden, 1)
   } finally {
     h.done()
   }

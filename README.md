@@ -16,18 +16,18 @@ look at one project at a time (`p`, `P`, or a click):
 
 ```
 Job board · all projects · 4 need you                                                     11:57
-Projects: ▸all  sfc 3  ai 1  herdr  home                                       p filter · P all
+Projects: ▸all  toy 3  ai 1  herdr  home                                       p filter · P all
 
 ▸ WAITING ON YOU (4) ──────────────────────────────────────────────────────────────────────────
-▸108 ! sfc   UI consistency plan: answer 10 questions                                    3 days
+▸108 ! toy   UI consistency plan: answer 10 questions                                    3 days
              Fable plan (docs PR #143): audit of every page with screenshots, one wording
-             guide, shared components (CitySummaryRow, CountChip, DefaultVersion…)
+             guide, shared components (CartSummaryRow, CountChip, DefaultAddress…)
              Question: Accept all 10 suggested answers (then mockup M1 first), or go through
                them?
              [ Accept all suggested ✓ ]  [ Go through them ]  [ Later ]  [ Other… ]
-             answers go to: sfc coordinator (w4:p6)
- 170 ! sfc   magicwan v343 fleet rollout: approve the waves                          2 h 52 min
- 204 ! ai    Git access on the LXC: narrower tokens instead of Touch-ID: pick              16 h
+             answers go to: toy coordinator (w4:p6)
+ 170 ! toy   edgelink v217 fleet rollout: approve the waves                          2 h 52 min
+ 204 ! ai    Git access on the VPS: narrower tokens instead of Touch-ID: pick              16 h
 ```
 
 A board with one project looks as below, exactly as in 0.4.
@@ -116,8 +116,8 @@ itself out again at once.
   coordinator's turn-start reminder lists a Waiting card after its parent when that waits too
   (`↳ #286 …`), else with its link (`#290 … (for #231 …)`). **Under a deploy** (0.14.0): when
   the parent's title says deploy in its action (after its last `: `, as in `Release Notes
-  Manager: deploy the three merged changes`), a card under it says `waits for the deploy on #417
-  Release Notes Manager` (`deployed with #417 … (done)` once it is done). In a 60-column pane:
+  Planner: deploy the three merged changes`), a card under it says `waits for the deploy on #417
+  Release Notes Planner` (`deployed with #417 … (done)` once it is done). In a 60-column pane:
 
   ```
   WAITING ON YOU (2) ─────────────────────────────────────────
@@ -417,7 +417,7 @@ button itself. A click on the question never sends.
   else the newest running coordinator of the card's project; else the pane that opened the board
   (or the front coordinator, `board.mjs front`). That last one gets a card nobody owns of its
   own project at once, but another project's card only after a second press: the card first
-  says `no ai coordinator is running: press Go again to send it to the board's coordinator (sfc,
+  says `no ai coordinator is running: press Go again to send it to the board's coordinator (toy,
   pane w4:p6)`. When that pane is gone too (after a restart the card's owner, the front and the
   pane that opened the board can all be dead panes), the newest running coordinator of any
   project, by when it last wrote to the board or its session started (0.19.0), again after a
@@ -427,7 +427,7 @@ button itself. A click on the question never sends.
   neither written to the board nor noted its session (no inbox socket) isn't known yet. With no
   coordinator at all: `couldn't send: no ai coordinator is running; start
   one there, or use Other…`. With several projects on the board, an open Waiting card says
-  where a press goes now (`answers go to: sfc coordinator (w4:p6)`). Only a coordinator's pane
+  where a press goes now (`answers go to: toy coordinator (w4:p6)`). Only a coordinator's pane
   counts: an agent Herdr names after a job on the board is a worker and never gets answers.
 - **Other…** (`o`) switches to that pane so you can type your answer; nothing is typed for you.
 - **From the command line, or Telegram**: `board.mjs answer <id> "<label, its number, or
@@ -440,7 +440,7 @@ button itself. A click on the question never sends.
   buttons gone, so nothing you answered still asks for you. It comes back to Waiting only when
   a new question is written on it (`move <id> waiting --ask … --option …`). The card keeps what
   you pressed, the question it answered and where it went: `get` shows `Answered: Approve (a
-  press · 10:42 · to sfc coordinator (w4:p6))`, the details a "Your answer" section. The press
+  press · 10:42 · to toy coordinator (w4:p6))`, the details a "Your answer" section. The press
   itself stays in the coordinator's inbox (`inbox get <id>`, which `ship.mjs --approved-by
   board:<id>` reads). A question written while the press was on its way stays on the card (the
   press answered the old one), and the card says so. Presses run one at a time, so a double
@@ -469,7 +469,7 @@ button itself. A click on the question never sends.
   board:<message id> --stages merge,install` in the repo. Its output goes to the store's
   `runs/<card>-<message id>.log`; the card shows the run where a job's state goes (`merge+install
   · 3 min`), the log's last line in its details, and the merge script writes the card's status
-  line at each stage. At the end the coordinator gets one message, `[board run] card 12 (sfc ·
+  line at each stage. At the end the coordinator gets one message, `[board run] card 12 (toy ·
   Login fix: merge and install): the "Merge and install it" press ran merge+install: done —
   <the last line>` (or `failed (exit 1)`, and the card's line says so). One run per card at a
   time. **Until the merge script has a run stage, nothing runs**: the card says `the press is
@@ -799,7 +799,7 @@ and the flags it takes.
 | `answered <ref> "<the user's words>"` | The user answered a Waiting card in the chat (0.19.0): it goes to Doing as after a press, with `your answer "<words>": being carried out`, the words kept on the card (`get` shows them; 300 characters at most). Nothing is sent. Not for workers; exit 2 for a card not in Waiting. |
 | `not-run <ref> --type "<words>" \| --run "<command>" [--label L]` | A press its coordinator couldn't carry out (see Answer buttons): the card goes to Waiting, asking and saying in its status line what to type or run; the pressed button (`--label`, else the one sent) is gone. |
 | `lint [--project P]` | Every open card whose words fail the check (see Writing cards), each problem with its fix. It also warns (0.17.0) on a description that still has a `Now:` line next to the card's status line, on a plain description line over about three lines (60 columns each), (0.20.0) on a description whose first line starts with a label instead of a sentence, and (0.19.0) on a file in a temporary folder (`/tmp`, `/private/tmp`, `/var/folders`) in the title, description, question, status line or result: a restart deletes it, so the card would point nowhere (it says when the file is gone already); and on a result's line of prose over about three lines (never its numbers or code lines). Read-only; exit 1 when a card must be fixed, 0 when only warnings are left. |
-| `find <words…> [--project P]` | Which card holds these words (0.19.0): every project's cards (or P's), Done and archived ones too, in the title, description, result, question, status line, job, project (tag or name) and the job report's summary, needs and notes. Any case, each word at the start of a word (`node` finds `nodes`, not `anode`). Most words first, then the newest; at most 20 (then `+N more`). Each: `#511 (500-check) · done Tue 16:00 · sfc · for #500 … · <title>  [3 of 3 words]` and the line that matches (`description: …`; text that looks like a secret hidden). Read-only; exit 1 when no card matches. |
+| `find <words…> [--project P]` | Which card holds these words (0.19.0): every project's cards (or P's), Done and archived ones too, in the title, description, result, question, status line, job, project (tag or name) and the job report's summary, needs and notes. Any case, each word at the start of a word (`node` finds `nodes`, not `anode`). Most words first, then the newest; at most 20 (then `+N more`). Each: `#511 (500-check) · done Tue 16:00 · toy · for #500 … · <title>  [3 of 3 words]` and the line that matches (`description: …`; text that looks like a secret hidden). Read-only; exit 1 when no card matches. |
 | | `add`, `edit`, `move … waiting` and `job-start` check the card they leave and write nothing when it fails; `--allow-wording` writes it anyway (see Writing cards). |
 | `done <ref>` | Same as `move <ref> done`. Done on a parent with open cards is allowed, with a warning: they keep their link, and the parent shows where the most urgent of them is (To do while real work is left) until only follow-ups are left under it (0.20.0). |
 | `rm <ref>` | Remove a card. |
@@ -825,7 +825,7 @@ and the flags it takes.
 | `now <ref> "<where it stands>" [--only] [--event KIND]` / `now <ref> --clear [--only]` | The card's status line (0.13.0), shown at the top of the card, its details and `ls`: `Now: merged, waiting for your deploy OK`. Written on the card's lineage too (the cards above it and every open card under it, not its siblings) unless `--only`. `--event merge\|deploy\|…` notes that event on the lineage first. Words checked as for a card. See Status lines below. |
 | `running <ref> "<label>"` / `running <ref> --clear` | Marks the card as running a stage from a pane that is not its job (0.19.0): a merge, a release, a deploy. Its row shows `deploying the GUI · 4 min` where a job's state goes, in the working colour with the working bar, and its details say `running: …`; a job agent that is working or blocked wins. While it holds, the card is busy: not "job finished — not reviewed yet", not "in Doing, nothing running", and not in the turn reminder. The same label again keeps its time, another starts it over. After 2 h it reads `deploying the GUI · stuck? 2 h` in amber (the stage probably died without clearing it) and no longer counts as busy. `--clear` and `done` remove it; an unknown card exits 1. |
 | `result <ref> "<text>"` / `result <ref> --file <path>` / `result <ref> -` / `result <ref> --clear` | The card's result (0.19.0): an answer, a draft or figures the user asked for, kept with the card, so it is still on the board after the chat compacts or restarts. Shown under the description: its first 6 lines on the card (`+8 more lines: Enter shows all · c copies it`), whole in the details (a **Result** section after What it is), on every card `ls` draws open (a Done card, or a closed row in its narrower layouts, stays one line, as without a result), in `get` and while selecting text (`m`); `c` in the pane copies it first. Kept as written, up to 8000 characters (what `c` copies whole): indentation and the spaces between figures stay, a tab becomes spaces, control characters go. `-` reads it from stdin and `--file` from a file, both as they are; in `"<text>"` a literal `\n` is a line break, as in `--desc`. Numbers and code are fine (it is the answer itself); text that looks like a secret is refused, from a file or stdin too (exit 2). `lint` warns on a line of prose over about three lines and on a file in a temporary folder, never on numbers or code lines. Set again, the new text replaces it; `--clear` removes it (the card then has no `result` field). |
-| `get <ref> [--json]` | One card, whole (0.19.0): `card 12 · waiting on you · project sfc`, then `Title:`, `Job:`, `For:` (its parent), `Now:`, `Question:`, `Buttons:` (the suggested one marked), `Description:` and `Result (written 14:02):`, each left out when the card has none. An archived Done card by its number too. `--json`: the card as stored, as `json`'s `items` show it (with `waiting_on`). Read-only; an unknown card exits 1. |
+| `get <ref> [--json]` | One card, whole (0.19.0): `card 12 · waiting on you · project toy`, then `Title:`, `Job:`, `For:` (its parent), `Now:`, `Question:`, `Buttons:` (the suggested one marked), `Description:` and `Result (written 14:02):`, each left out when the card has none. An archived Done card by its number too. `--json`: the card as stored, as `json`'s `items` show it (with `waiting_on`). Read-only; an unknown card exits 1. |
 | `import [--dry-run] [--keep-stale] [--retag ID=PROJECT,…] [<file>…]` | Bring 0.4 boards in (see Upgrading from 0.4). |
 | `export --legacy [--project P\|all]` | A project's cards as a 0.4 board file, on stdout. |
 | `restore [<backup>]` | List the board's backups, or put one back. |
@@ -1338,7 +1338,7 @@ board: card 12 is not in plain words yet, so nothing was written:
 | What | Where | Refused or warned |
 |---|---|---|
 | PR numbers (`PR #83`, `pull request 12`), `#161`, `build 674`, commit hashes (`7f96574`), an approval keyed by a number (`58, merge it`) | title, description, ask, button labels | refused |
-| version strings (`0.7.0`, `v8.5.1`) | title, ask, button labels | refused |
+| version strings (`0.7.0`, `v4.2.1`) | title, ask, button labels | refused |
 | version strings | description | warned: there it is often the thing itself (the firmware a customer runs) |
 | a question (`--ask`) on a Waiting card without 2 to 4 buttons, or none suggested | Waiting cards | refused |
 | a label of one word (`Go`, `Hold`), with `+`, `/` or `&`, `next` / `then` / `continue`, a step number (`steps 3–5`), an option letter (`Only A and C`) or a code (`1P`, `M3`) | button labels | refused |
@@ -1371,13 +1371,13 @@ Telegram-bot token, a Slack webhook, a bearer token, or a `password=`, `secret=`
 format characters (a soft hyphen or zero-width space can't split a token). Not a secret: a git
 hash (7 or 40 hex; 8 to 12 hex after a secret's key is read as its value), a UUID, a date, a
 version (dotted numbers after `v` or a short lower-case name, with a mark such as `-rc.1` at
-most: `fw8.5.1s024`, not `Hunt3.14-love`), `${VAR}`, `$VAR`, `<placeholder>`,
+most: `fw4.2.1s007`, not `Hunt3.14-love`), `${VAR}`, `$VAR`, `<placeholder>`,
 `****`, an `op://` reference, `os.environ/…`, `secrets.…`, an AWS ARN, a variable's name
 (`ANTHROPIC_API_KEY`; one word in capitals only when it ends like one, `DEPLOYTOKEN`, not a
 passphrase in capitals), a property (`config.db_password`), a function call, a secret's name
 after `secret:` (`secret: prod/db-credentials`; after `passphrase:` the same shape is the
 passphrase), a file path, AWS's documented example key, or a word ("token: expired"). Say where the secret is kept instead ("the deploy token is in
-1Password: Service-Accounts-Vault", "Deploy token: 1Password (Dev vault)").
+1Password: Shared-Accounts-Vault", "Deploy token: 1Password (Dev vault)").
 `job-report` never refuses: a `summary`, `needs_user` entry or note that holds one is shown as
 "(hidden: looked like a secret)" on the card, in its details and in the notes (the report file
 is left as it is), and the coordinator gets a `[job note]` naming the fields (from the job's own
@@ -1417,29 +1417,29 @@ tokens.json           the sidebar text last reported for each workspace
   "next_id": 212,
   "front": "w4:p6",
   "projects": {
-    "sfc-integration": { "tag": "sfc", "color": "magenta", "root": "/home/me/sfc-integration", "git": "/home/me/sfc-integration/.git", "workspace": "w4" }
+    "toy-shop-online": { "tag": "toy", "color": "magenta", "root": "/home/me/toy-shop-online", "git": "/home/me/toy-shop-online/.git", "workspace": "w4" }
   },
-  "coordinators": { "w4:p6": { "workspace": "w4", "project": "sfc-integration", "seen": "2026-10-19T11:56:00.000Z" } },
+  "coordinators": { "w4:p6": { "workspace": "w4", "project": "toy-shop-online", "seen": "2026-10-19T11:56:00.000Z" } },
   "items": [
     {
       "id": 170,
-      "project": "sfc-integration",
+      "project": "toy-shop-online",
       "origin": "w4:p6",
       "workspace": "w4",
-      "title": "magicwan v343 fleet rollout: approve the waves",
-      "desc": "Pilot healthy since 16 Oct; 181 nodes in 40 cities.",
+      "title": "edgelink v217 fleet rollout: approve the waves",
+      "desc": "Pilot healthy since 16 Oct; 120 nodes in 30 cities.",
       "column": "waiting",
       "job": "",
-      "ask": "Approve: wave 1 LON (5), then by region",
+      "ask": "Approve: wave 1 ELM (5), then by region",
       "since": "2026-10-19T09:05:00.000Z",
       "updated": "2026-10-19T09:05:00.000Z",
-      "options": [{ "label": "Go", "suggested": true }, { "label": "LON only first" }],
-      "sent": { "label": "Go", "at": "2026-10-19T12:03:00.000Z", "pane": "w4:p6", "to": "sfc coordinator (w4:p6)" }
+      "options": [{ "label": "Go", "suggested": true }, { "label": "ELM only first" }],
+      "sent": { "label": "Go", "at": "2026-10-19T12:03:00.000Z", "pane": "w4:p6", "to": "toy coordinator (w4:p6)" }
     }
   ],
   "panes": { "w4:t1": { "pane": "w4:p14", "origin": "w4:p6", "at": "2026-10-19T10:00:00.000Z" } },
   "reports": { "6b722c47701fe0ea": { "id": 1, "at": "2026-10-19T08:00:00.000Z" } },
-  "imports": [{ "from": "/home/me/sfc-integration/.git/job-board.json", "project": "sfc-integration", "cards": 196 }]
+  "imports": [{ "from": "/home/me/toy-shop-online/.git/job-board.json", "project": "toy-shop-online", "cards": 120 }]
 }
 ```
 
@@ -1448,7 +1448,7 @@ tokens.json           the sidebar text last reported for each workspace
   it was written, for the sidebar count; its job's agent is looked for there first, then in any
   workspace, since a job may run in its project's). Ids are global and never
   reused.
-- A project's `tag` is its name's first part (`sfc` for sfc-integration), at most 7 characters,
+- A project's `tag` is its name's first part (`toy` for toy-shop-online), at most 7 characters,
   made unique when two would clash; `project set` changes it and the colour.
 - `column` is `todo`, `doing`, `waiting` or `done`; `since` is when the card entered it. `ask`
   holds one line per thing to do. `options` are the answer buttons; `sent` the last answer sent

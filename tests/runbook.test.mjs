@@ -41,10 +41,10 @@ test("B0's leftover check names a leftover in either repo, and says ok only when
   assert.ok(check, "B0 has the leftover check")
   const root = realpathSync(mkdtempSync(join(tmpdir(), "board-runbook-")))
   try {
-    for (const repo of ["sfc-integration", "ai-config"]) mkdirSync(join(root, repo, ".git"), { recursive: true })
+    for (const repo of ["toy-shop-online", "ai-config"]) mkdirSync(join(root, repo, ".git"), { recursive: true })
     const run = () => scratchRun(check, root).stdout
     assert.equal(run().trim(), "ok: no leftovers")
-    for (const leftover of ["sfc-integration/.git/job-board.migrated.json", "ai-config/.git/job-board.migrated-20261019-173700.json"]) {
+    for (const leftover of ["toy-shop-online/.git/job-board.migrated.json", "ai-config/.git/job-board.migrated-20261019-173700.json"]) {
       writeFileSync(join(root, leftover), "{}")
       const out = run()
       assert.match(out, new RegExp(`^STOP: ${join(root, leftover).replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}: move it out`, "m"))
@@ -52,7 +52,7 @@ test("B0's leftover check names a leftover in either repo, and says ok only when
       rmSync(join(root, leftover))
     }
     // Both at once: both named.
-    writeFileSync(join(root, "sfc-integration/.git/job-board.migrated.json"), "{}")
+    writeFileSync(join(root, "toy-shop-online/.git/job-board.migrated.json"), "{}")
     writeFileSync(join(root, "ai-config/.git/job-board.migrated.json"), "{}")
     assert.equal(run().match(/^STOP:/gm).length, 2)
   } finally {
@@ -66,7 +66,7 @@ test("B3: 0.5.0 is uninstalled before any 0.4 file goes back; the restore reads 
   assert.ok(at("herdr plugin uninstall herdr-job-board") >= 0)
   assert.ok(at("herdr plugin uninstall herdr-job-board") < at("read -r renamed from"), "uninstall before the files come back")
   assert.ok(at("export --legacy") < at("herdr plugin uninstall"), "the export while 0.5.0 can still run it")
-  assert.ok(at("ls -la /root/sfc-integration/.git/job-board.json") > at("read -r renamed from"), "the check at the end")
+  assert.ok(at("ls -la /root/toy-shop-online/.git/job-board.json") > at("read -r renamed from"), "the check at the end")
   const restore = blocks(b3).find((b) => b.includes("read -r renamed from"))
   assert.doesNotMatch(restore, /\$BOARD/, "no 0.5 CLI after the uninstall")
 
@@ -74,18 +74,18 @@ test("B3: 0.5.0 is uninstalled before any 0.4 file goes back; the restore reads 
   try {
     const store = join(root, ".local", "state", "herdr-job-board")
     mkdirSync(store, { recursive: true })
-    const repos = ["sfc-integration", "ai-config"].map((name) => join(root, name, ".git"))
+    const repos = ["toy-shop-online", "ai-config"].map((name) => join(root, name, ".git"))
     for (const dir of repos) mkdirSync(dir, { recursive: true })
-    // The import renamed sfc's file with a time (a leftover had the plain name) and ai-config's plainly.
-    const [sfc, ai] = repos
-    writeFileSync(join(sfc, "job-board.migrated.json"), "an older leftover")
-    writeFileSync(join(sfc, "job-board.migrated-20261020-090000.json"), "sfc at the import")
+    // The import renamed toy's file with a time (a leftover had the plain name) and ai-config's plainly.
+    const [toy, ai] = repos
+    writeFileSync(join(toy, "job-board.migrated.json"), "an older leftover")
+    writeFileSync(join(toy, "job-board.migrated-20261020-090000.json"), "toy at the import")
     writeFileSync(join(ai, "job-board.migrated.json"), "ai at the import")
     writeFileSync(
       join(store, "board.json"),
       JSON.stringify({
         imports: [
-          { project: "sfc-integration", from: join(sfc, "job-board.json"), renamed: join(sfc, "job-board.migrated-20261020-090000.json") },
+          { project: "toy-shop-online", from: join(toy, "job-board.json"), renamed: join(toy, "job-board.migrated-20261020-090000.json") },
           { project: "ai-config", from: join(ai, "job-board.json"), renamed: join(ai, "job-board.migrated.json") },
           { project: "older", from: "/nowhere" },
         ],
@@ -95,10 +95,10 @@ test("B3: 0.5.0 is uninstalled before any 0.4 file goes back; the restore reads 
     writeFileSync(join(ai, "job-board.json"), "written since")
     const r = scratchRun(restore, root)
     assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, new RegExp(`^back: ${join(sfc, "job-board.json").replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`, "m"))
+    assert.match(r.stdout, new RegExp(`^back: ${join(toy, "job-board.json").replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`, "m"))
     assert.match(r.stdout, /^STOP: .*ai-config\/\.git\/job-board\.json exists \(written since\?\); left as it is$/m)
-    assert.equal(readFileSync(join(sfc, "job-board.json"), "utf8"), "sfc at the import")
-    assert.equal(readFileSync(join(sfc, "job-board.migrated.json"), "utf8"), "an older leftover", "the leftover untouched")
+    assert.equal(readFileSync(join(toy, "job-board.json"), "utf8"), "toy at the import")
+    assert.equal(readFileSync(join(toy, "job-board.migrated.json"), "utf8"), "an older leftover", "the leftover untouched")
     assert.equal(readFileSync(join(ai, "job-board.json"), "utf8"), "written since")
     assert.ok(existsSync(join(ai, "job-board.migrated.json")))
   } finally {
