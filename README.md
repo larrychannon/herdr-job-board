@@ -757,9 +757,10 @@ What you can do in it:
 
 Editing cards stays with the terminal board and the coordinator.
 
-**When the connection drops**, or nothing has confirmed the board for 15 s, the panel says so, shows how old the board on screen is, greys it and
-takes no presses until it is back, a few seconds after the machine is. A press cut off on its way is
-reported as "may not have arrived"; pressing the same button again never sends it twice.
+**When the connection drops**, or nothing has confirmed the board for 15 s, the panel says so, shows
+how old the board on screen is, greys it and takes no presses until it is back, a few seconds after
+the machine is. A press cut off on its way is reported as "may not have arrived"; pressing the same
+button again never sends it twice.
 
 **The count** of cards waiting on you is on the App's Dock icon (macOS). It is taken off while the
 count isn't known.
