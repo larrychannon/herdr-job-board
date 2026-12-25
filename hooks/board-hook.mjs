@@ -196,7 +196,11 @@ function asksOf(reply) {
   const asks = []
   if (!paragraphs.length) return { asks, text }
   // Trailing emphasis or brackets: "**Ship it?**", "(OK to merge?)".
-  if (endsAsking(paragraphs.at(-1))) asks.push({ kind: "question", text: paragraphs.at(-1).split(/(?<=[.!?])\s+/).filter(unmarked).at(-1), list: [] })
+  if (endsAsking(paragraphs.at(-1))) {
+    // Each question in it, and its last sentence whatever that is.
+    const sentences = paragraphs.at(-1).split(/(?<=[.!?])\s+/).filter(unmarked)
+    for (const [n, s] of sentences.entries()) if (endsAsking(s) || n === sentences.length - 1) asks.push({ kind: "question", text: bare(s), list: [] })
+  }
   for (const paragraph of paragraphs.slice(-2)) {
     const lines = paragraph.split(/\n+/)
     lines.forEach((line, n) => {
@@ -226,28 +230,21 @@ export const asksUser = (reply) => asksOf(reply).asks.length > 0
 /** The cards a text names: "#12", "card 12", a quoted "12 yes". Not a bare number, nor "cards 12, 13". */
 const namedIn = (text) => [...new Set([...text.matchAll(/(?<![\w/#&])#(\d{1,6})\b|\bcard #?(\d{1,6})\b|⟦(\d+)⟧/gi)].map((m) => Number(m[1] ?? m[2] ?? m[3])))]
 
-const FILLER = new Set("a an the to of in on for with it its this that these those is are be i you me we my your us should shall want would like do does can could ok okay or and now which what please card go ahead ready so".split(" "))
+const FILLER = new Set("a an the to of in on for with it its this that these those is are be i you me we my your us should shall want would like do does can could ok okay or and now which what please card go ahead ready so start job one ones only some".split(" "))
 const wordsOf = (text) => String(text ?? "").toLowerCase().replace(MARK, " ").replace(/#\d+\b|\bcard #?\d+\b/g, " ").match(/[\p{L}\p{N}]+/gu)?.filter((w) => !FILLER.has(w)) ?? []
-const subset = (some, all) => some.every((w) => all.has(w))
 // What a wait is for, when it says so: "waiting for your OK to drop the table".
-const WAITS_TO = /\byour (?:[\w-]+ )?(?:yes|ok|okay|go|go-ahead|pick|choice|answer|call|decision|approval|confirmation|reply) (?:to|before|about) (.*)$/i
-// A question that joins a second thing on may ask more than the card's button does.
-const JOINS = /\b(?:and|also|plus|then|as well|too)\b/i
+const WAITS_TO = /\byour (?:[\w-]+ )?(?:yes|ok|okay|go|go-ahead|pick|choice|answer|call|decision|approval|confirmation|reply) (?:to|on|for|about|before) (.*)$/i
 
 /**
- * Whether a question is the one the card asks: it says nothing the card's title, question and
- * buttons don't, or it offers one of its buttons (all the button's words, two at least) and
- * joins nothing on. Naming the card isn't enough: "Want me to add the clean-up to #12?" is new.
+ * Whether a question is the one the card asks: every word of it is one of the card's (its title,
+ * question, buttons or project), but for a few that say nothing (FILLER). One word more and it
+ * may ask something else: neither the card's number ("Want me to add the clean-up to #12?") nor
+ * a button's words ("Should I start a job to delete the backups?") are enough.
  */
 function sameQuestion(text, item) {
-  const words = new Set(wordsOf(text))
   const labels = (Array.isArray(item.options) ? item.options : []).map((o) => o?.label ?? o)
-  if (subset([...words], new Set(wordsOf([item.title, item.ask, ...labels].join(" "))))) return true
-  if (JOINS.test(text)) return false
-  return labels.some((label) => {
-    const own = [...new Set(wordsOf(label))]
-    return own.length > 1 && subset(own, words)
-  })
+  const known = new Set(wordsOf([item.title, item.ask, item.project, ...labels].join(" ")))
+  return wordsOf(text).every((w) => known.has(w))
 }
 
 /**

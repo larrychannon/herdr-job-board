@@ -405,6 +405,7 @@ const TOYS = {
     waiting(13, "Toy review: pick improvements", "Which of the review's three improvements should I make?", "Adopt all", "Adopt the small ones"),
     waiting(14, "Toy library updates", "Which toy library updates should be built?", "Fix all needing action", "Leave them"),
     waiting(15, "Toy export: go live", "Merge, release and deploy it now?", "Merge, release, deploy", "Hold it for now"),
+    { ...waiting(18, "Toy painting", "Start the painting job?", "Start the job", "Put it live", "Leave it"), project: "toy-shop" },
     { ...waiting(16, "Toy host ELM-014: restart", ""), options: [] },
     { ...waiting(17, "Toy import", "Start the import?", "Start the import"), column: "doing" },
   ],
@@ -413,11 +414,12 @@ const TOYS = {
 test("asksNew: a question that a Waiting card named in the reply already asks is not new", () => {
   const carried = [
     // What a card asks, explained: its button offered again, the card named earlier in the reply.
-    "#12 is the toy check: it found seven bugs, three of them medium.\n\nShould I have a toy job fix the three medium ones?",
-    "#13 asks which improvements to make.\n\nDo I adopt all of them, or a few?",
+    "#12 is the toy check: it found seven bugs, three of them medium.\n\nFix the three medium bugs in one job?",
+    "#13 asks which improvements to make.\n\nDo I adopt all, or only the small ones?",
     "#15 is ready. Merge, release and deploy it now?",
     "Should I merge and deploy #15 now?",
     "OK to go ahead with #15?",
+    "#18 is about painting.\n\nShould I start one toy shop job for the painting?",
     // Says it waits on cards that ask.
     "The toy is live.\n\nThe improvements are waiting on your pick (#13).",
     "The toy scan runs daily.\n\nThe library updates wait on your choice on card 14.",
@@ -453,6 +455,12 @@ test("asksNew: a question no Waiting card asks is new, whatever cards the reply 
     // A button's words with something more joined on.
     "#12 has the bugs. Should I fix the three medium and drop the old table?",
     "#12 has the bugs.\n\nShould I fix the three medium\nand drop the old table?",
+    // All of a button's words, for something else.
+    "#18 is about painting.\n\nShould I start a job to delete the old toy backups?",
+    "#18 is about painting.\n\nShould I put the new toy server live?",
+    // A question before the carried one, and what a wait is about.
+    "Which toy server should I delete? Merge, release and deploy #15 now?",
+    "I'm waiting for your OK on deleting the toy backups, see #13.",
     // Two cards named and neither by the question: which one it means is a guess.
     "#15 is ready, and so is #13. Merge, release and deploy it now?",
     // Cards that ask nothing, aren't waiting, or don't exist.
