@@ -1038,7 +1038,15 @@ that catch that:
   `Sources:` (with their link lists) and `Memory read:` paragraphs are skipped first. A question
   sent on Telegram this turn counts too: the hook reads the end of the session's transcript
   (`transcript_path`, the last 4 MB) for calls to the Telegram reply tool
-  (`mcp__plugin_telegram_telegram__reply`) after the last prompt, and checks their `text`.
+  (`mcp__plugin_telegram_telegram__reply`) after the message that began the turn (typed, or from
+  Telegram, a job, the board or a schedule), and checks their `text`.
+  A question the board carries already doesn't count (0.20.0): the sentence names cards (`#12`,
+  `card 12`, `"12 yes"`) that are all in Waiting with an open question, and either says the reply
+  waits on them (`#12 is waiting for your yes`, or a list of such cards under `Waiting for your
+  answer:`), or asks what one of them asks: every word of the question is in that card's title,
+  question, buttons or project, but for small words. A question that names no card is compared
+  with the only card the reply names. `Want me to add the clean-up to #12?` asks something new,
+  so it still needs a card; in doubt the hook asks for one.
 - **The Queue** (0.14.0): the turn-start reminder lists the coordinator's queued cards (top
   first, up to 8), the room for jobs in each of their repos (`app: 1 of 2 jobs, 12000 MB free
   (minimum 4096)`) and the cards that didn't start when handed over. At a Stop with nothing

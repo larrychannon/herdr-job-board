@@ -16,7 +16,7 @@ import test from "node:test"
 import { fileURLToPath } from "node:url"
 
 import { COMMAND_FLAGS, buildView, commandHelp, detailLines, readBoard, render, shownColumn } from "../board.mjs"
-import { asksUser, blockReason, handle, questionOf, staleReminder, telegramReplies } from "../hooks/board-hook.mjs"
+import { asksNew, asksUser, blockReason, handle, questionOf, staleReminder, telegramReplies } from "../hooks/board-hook.mjs"
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url))
 const BOARD = join(ROOT, "board.mjs")
@@ -355,6 +355,150 @@ test("Stop: a question sent on Telegram this turn needs a Waiting card too; an o
     handle(prompt, env)
     t.ok(T, "add", "waiting", "Kernel bug: check our exposure", "--desc", "A local privilege escalation.\nNow: nothing checked yet.")
     assert.equal(handle(stop, env).stdout, "")
+  } finally {
+    t.done()
+  }
+})
+
+// --- only a new question stops the reply (0.20.0) ----------------------------------------------
+
+// As Claude Code stores them: a message from outside is meta too, with its origin or prompt source.
+const from = (kind, text) => line({ type: "user", isMeta: true, promptSource: "system", origin: { kind }, message: { role: "user", content: text } })
+const scheduled = (text) => line({ type: "user", isMeta: true, promptSource: "system", message: { role: "user", content: text } })
+const added = (content, extra = {}) => line({ type: "user", isMeta: true, ...extra, message: { role: "user", content } })
+
+test("telegramReplies: a Telegram, job, board or scheduled message starts a turn; a hook's or a skill's text doesn't", () => {
+  const t = setup()
+  try {
+    const path = join(t.base, "transcript.jsonl")
+    const old = [user("hi"), assistant(telegram("Want me to rebuild the toy index?")), toolResult()]
+    const starts = {
+      telegram: from("channel", '<channel source="plugin:telegram:telegram">Is the toy red?</channel>'),
+      job: from("peer", "Another Claude session sent a message:\n[job finished] toy-export — done"),
+      board: from("peer", "Another Claude session sent a message:\n[board answer] card 3 (toy): Start it"),
+      schedule: scheduled("Weekly toy check: start it"),
+    }
+    for (const [name, start] of Object.entries(starts)) {
+      writeFileSync(path, [...old, start, assistant(telegram("Yes, it is red.")), toolResult()].join("\n"))
+      assert.deepEqual(telegramReplies(path), ["Yes, it is red."], name)
+    }
+    // Added to a running turn: the question before it is still this turn's.
+    const during = {
+      "this hook": added("Stop hook feedback:\nYou asked the user something, but no Waiting card was added", { hookFeedback: { event: "Stop" } }),
+      "another hook": added("Stop hook feedback:\nThe reply is too long."),
+      skill: added([{ type: "text", text: "Base directory for this skill: /toy" }], { sourceToolUseID: "t1" }),
+      image: added([{ type: "text", text: "[Image: source: /toy/a.png]" }]),
+    }
+    for (const [name, entry] of Object.entries(during)) {
+      writeFileSync(path, [starts.telegram, assistant(telegram("Want me to rebuild the toy index?")), toolResult(), entry, assistant({ type: "text", text: "Done." })].join("\n"))
+      assert.deepEqual(telegramReplies(path), ["Want me to rebuild the toy index?"], name)
+    }
+  } finally {
+    t.done()
+  }
+})
+
+const waiting = (id, title, ask, ...labels) => ({ id, column: "waiting", title, ask, options: labels.map((label) => ({ label })) })
+const TOYS = {
+  items: [
+    waiting(12, "Toy check, week 3: fix what it found", "Fix the bugs this week's toy check found?", "Fix the three medium", "Fix all seven", "Leave them for now"),
+    waiting(13, "Toy review: pick improvements", "Which of the review's three improvements should I make?", "Adopt all", "Adopt the small ones"),
+    waiting(14, "Toy library updates", "Which toy library updates should be built?", "Fix all needing action", "Leave them"),
+    waiting(15, "Toy export: go live", "Merge, release and deploy it now?", "Merge, release, deploy", "Hold it for now"),
+    { ...waiting(18, "Toy painting", "Start the painting job?", "Start the job", "Put it live", "Leave it"), project: "toy-shop" },
+    { ...waiting(16, "Toy host ELM-014: restart", ""), options: [] },
+    { ...waiting(17, "Toy import", "Start the import?", "Start the import"), column: "doing" },
+  ],
+}
+
+test("asksNew: a question that a Waiting card named in the reply already asks is not new", () => {
+  const carried = [
+    // What a card asks, explained: its button offered again, the card named earlier in the reply.
+    "#12 is the toy check: it found seven bugs, three of them medium.\n\nFix the three medium bugs in one job?",
+    "#13 asks which improvements to make.\n\nDo I adopt all, or only the small ones?",
+    "#15 is ready. Merge, release and deploy it now?",
+    "Should I merge and deploy #15 now?",
+    "OK to go ahead with #15?",
+    "#18 is about painting.\n\nShould I start one toy shop job for the painting?",
+    // Says it waits on cards that ask.
+    "The toy is live.\n\nThe improvements are waiting on your pick (#13).",
+    "The toy scan runs daily.\n\nThe library updates wait on your choice on card 14.",
+    "Toy sent.\n\n**#13 is on hold.** #14 is waiting for your answer as well.",
+    "#13, the toy install, is waiting for your yes.",
+    "I'm waiting for your OK to merge #15.",
+    'Toy on its way.\n\nWaiting for your answer: "13 yes" (improvements) and "14 yes" (updates).',
+    "Done.\n\n**Waiting for your answer, top one first:**\n1. **#15:** the export. My pick is yes.\n2. **#13:** the improvements.",
+  ]
+  for (const text of carried) {
+    assert.equal(asksUser(text), true, `asks: ${text}`)
+    assert.equal(asksNew(text, TOYS), false, text)
+  }
+  // Nothing asked at all: an answer to this hook, and an offer.
+  for (const text of [
+    "No new card: #13 has this question.",
+    "I'm not waiting for your answer here: the toy is on its way.",
+    "This question isn't waiting for your answer any more.",
+    "The toy is red. I can paint it blue if you like.",
+  ])
+    assert.equal(asksNew(text, TOYS), false, text)
+})
+
+test("asksNew: a question no Waiting card asks is new, whatever cards the reply names", () => {
+  const fresh = [
+    // One week's three real ones, with made-up names: waiting cards named all around them.
+    "- **Ready to go:** #15 (toy export).\n- **Open choices:** #13 (improvements), #14 and #12.\n\nAll toys counted.\n\nShould I sort the toy shelf now? It moves cards 3, 4 and 5 to the top, puts cards 12 and 13 in one box, and renames card 9.",
+    'Card 14 covers the old toys only.\n\n**My pick:** "Fix all needing action" on 14, with `toypm` taken out as well.\n\nWant me to put the `toypm` clean-out on 14 and open a toy site card?',
+    "**One job could do it:**\n- Wind up each toy at night.\n\nShould I start that job, with a look inside ELM-014 first?",
+    // The second again, its card named as a card.
+    "Want me to put the toypm clean-out on #14 and open a toy site card?",
+    "#14 asks which updates to build.\n\nWant me to put the toypm clean-out on it?",
+    // A button's words with something more joined on.
+    "#12 has the bugs. Should I fix the three medium and drop the old table?",
+    "#12 has the bugs.\n\nShould I fix the three medium\nand drop the old table?",
+    // All of a button's words, for something else.
+    "#18 is about painting.\n\nShould I start a job to delete the old toy backups?",
+    "#18 is about painting.\n\nShould I put the new toy server live?",
+    // A question before the carried one, and what a wait is about.
+    "Which toy server should I delete? Merge, release and deploy #15 now?",
+    "I'm waiting for your OK on deleting the toy backups, see #13.",
+    // Two cards named and neither by the question: which one it means is a guess.
+    "#15 is ready, and so is #13. Merge, release and deploy it now?",
+    // Cards that ask nothing, aren't waiting, or don't exist.
+    "#16 is waiting for your yes.",
+    "#17 is waiting for your yes.",
+    "#17: start the import?",
+    "#99 is waiting for your yes.",
+    "#15 and #17 are waiting for your yes.",
+    // A question beside a carried one, and one line of a list with no card.
+    "#13 is waiting for your pick. Should I also delete the toy backups?",
+    "Waiting for your answer:\n- #13: the improvements\n- the old toy server: switch it off",
+    "I'm waiting for your OK to drop the toy table.\n\n#13 is still open.",
+    "#13's review found an old table: I'm waiting for your OK to drop it.",
+    "No new card needed. Want me to delete the toy backups?",
+    "I'm not waiting for your answer on #13, but I am waiting for your OK to drop the toy table.",
+  ]
+  for (const text of fresh) assert.equal(asksNew(text, TOYS), true, text)
+})
+
+test("Stop: a job-started turn isn't stopped for an older Telegram question; a carried question passes, a new one beside it doesn't", () => {
+  const t = setup()
+  try {
+    t.ok(T, "add", "waiting", "Toy export: go live", "--desc", "The export is built.\nNow: checked; waiting for the answer.", "--ask", "Put the toy export live now?", "--option", "Put it live", "--option", "Keep it back", "--suggest", "Put it live")
+    const env = { HERDR_ENV: "1", HERDR_PANE_ID: PANE, JOB_BOARD_HOME: t.state, HOME: join(t.base, ".git", "home") }
+    const path = join(t.base, "transcript.jsonl")
+    const turn = (entries, reply) => {
+      writeFileSync(path, entries.join("\n"))
+      handle({ hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: t.base, prompt: "hi" }, env)
+      const { stdout } = handle({ hook_event_name: "Stop", session_id: "s1", cwd: t.base, stop_hook_active: false, transcript_path: path, last_assistant_message: reply }, env)
+      return stdout ? JSON.parse(stdout).reason : ""
+    }
+    const job = from("peer", "Another Claude session sent a message:\n[job finished] toy-export — done")
+    const old = [user("hi"), assistant(telegram("Want me to rebuild the toy index?")), toolResult()]
+    assert.equal(turn([...old, job, assistant(telegram("The export is checked."))], "Checked."), "")
+    assert.equal(turn([job], "The toy export is checked. #1 is waiting for your yes."), "")
+    // The chat's question is on the board, the one on Telegram isn't.
+    assert.match(turn([job, assistant(telegram("Want me to rebuild the toy index?"))], "#1 is waiting for your yes."), /^You asked the user something \(on Telegram\)/)
+    assert.match(turn([job], "#1 is waiting for your yes.\n\nWant me to rebuild the toy index?"), /^You asked the user something, but/)
   } finally {
     t.done()
   }

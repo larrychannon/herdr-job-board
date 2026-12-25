@@ -103,6 +103,13 @@ press of a merge button runs the work itself.
   only when the label is short (12 cells at most), else it starts where the line does.
 - **Notes written as objects** show their values (`host: w4; cards: 3`), not "(not text)"; so do
   findings and checks.
+- **The question check stops only for a new question** (Stop hook): in one week it sent back 18
+  replies, 15 of them for nothing. A turn started by a Telegram, job, board or scheduled message
+  now counts as a new turn (Claude Code stores those as meta, so the check read an older turn's
+  Telegram question again), and a question that a Waiting card named in the reply already asks is
+  let through (`asksNew`; README has the rule). Naming a card isn't enough: a new request about a
+  waiting card still needs its question on the board. "I'm not waiting for your answer" isn't a
+  question. The week's three real ones still stop.
 - **Neutral example names** in the README, the 0.5.0 runbook, comments and tests. The 0.5.0 plan is
   removed: the README describes the design as built.
 

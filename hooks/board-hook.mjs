@@ -26,7 +26,9 @@
 //                     The reply's trailing "Sources:" and "Memory read:" paragraphs don't count,
 //                     "waiting for your yes / OK / pick" asks, and so does a question this turn
 //                     sent with the Telegram reply tool (read from the transcript's end: the
-//                     tool calls after its last prompt; 0.16.0).
+//                     tool calls after the message that began it, typed or from Telegram, a
+//                     job, the board or a schedule; 0.16.0, 0.20.0). A question that a Waiting
+//                     card the reply names already asks doesn't count (0.20.0, asksNew).
 //                     Else, when a card this pane owns has a status line out of date (0.13.0:
 //                     a card above or under it had an event after the line), blocks once per
 //                     card and event in this session: write the line again (board.mjs now).
@@ -157,36 +159,118 @@ export function withoutTrailers(paragraphs) {
   return paragraphs.slice(0, cut)
 }
 
+// "I'm not waiting for your answer here": says so, asks nothing (an answer to this hook's own block).
+const NOT_WAITING = /(?:\bnot|n['’]t|\bno longer) (?:\w+ )?(?:waiting|wait) (?:for|on) your\b/gi
+// A quoted go-ahead that names a card ("12 yes") is kept through the cut of quoted text as ⟦12⟧.
+const QUOTED_ID = /["“«]\s*#?(\d{1,6}) (?:yes|ok|okay|go)\b/gi
+const MARK = /⟦\d+⟧/g
+const unmarked = (s) => s.replace(MARK, " ").trim()
+const endsAsking = (s) => /\?$/.test(unmarked(s).replace(/[\s*_)\]]+$/, ""))
+// (A "#" that starts "#12" is the card's, not a heading's.)
+const bare = (s) => s.replace(/^(?:[\s>*_-]|#(?!\d))*(?:\d+[.)]\s*)?[*_]*/, "").trim()
+
 /**
- * Whether a reply asks the user something: its last paragraph ends with "?", or a sentence in
- * its last two paragraphs opens like a request for a decision ("Want me to …", "Should I …",
- * "OK to …", "Go?") or says it waits on the user's word ("waiting for your yes / OK / pick").
- * Trailing "Sources:" and "Memory read:" paragraphs are skipped first. Code (fenced or inline),
- * block quotes, quoted text and URLs don't count.
+ * What a reply asks the user: { asks, text }. `asks` has one entry for each asking sentence:
+ * { kind: "question" | "waits", text, list }, `list` being the list lines right under a
+ * "Waiting for your answer:" line. A question is a last paragraph that ends with "?", or a
+ * sentence in the last two paragraphs that opens like a request for a decision ("Want me to …",
+ * "Should I …", "OK to …", "Go?"); "waits" is a sentence there that says it waits on the user's
+ * word ("waiting for your yes / OK / pick"). Trailing "Sources:" and "Memory read:" paragraphs
+ * are skipped first. Code (fenced or inline), block quotes, quoted text and URLs don't count.
  */
-export function asksUser(text) {
-  const prose = String(text ?? "")
+function asksOf(reply) {
+  const text = String(reply ?? "")
+    .replace(/[⟦⟧]/g, " ")
     .replace(/```[\s\S]*?(?:```|$)/g, "\n")
     .replace(/~~~[\s\S]*?(?:~~~|$)/g, "\n")
     .replace(/`[^`\n]*`/g, " ")
     .replace(/^[ \t]*>.*$/gm, "")
-    .replace(/"[^"\n]*"|“[^”\n]*”|«[^»\n]*»/g, " ")
+    .replace(/"[^"\n]*"|“[^”\n]*”|«[^»\n]*»/g, (q) => ` ${[...q.matchAll(QUOTED_ID)].map((m) => `⟦${m[1]}⟧`).join(" ")} `)
     .replace(/\bhttps?:\/\/\S+/g, " ")
   const paragraphs = withoutTrailers(
-    prose
+    text
       .split(/\n[ \t]*\n/)
       .map((p) => p.trim())
-      .filter(Boolean),
+      .filter((p) => unmarked(p)),
   )
-  if (!paragraphs.length) return false
+  const asks = []
+  if (!paragraphs.length) return { asks, text }
   // Trailing emphasis or brackets: "**Ship it?**", "(OK to merge?)".
-  if (/\?$/.test(paragraphs.at(-1).replace(/[\s*_)\]]+$/, ""))) return true
-  const sentences = paragraphs
-    .slice(-2)
-    .join("\n")
-    .split(/(?<=[.!?])\s+|\n+/)
-    .map((s) => s.replace(/^[\s>*_#-]*(?:\d+[.)]\s*)?[*_]*/, "").trim())
-  return sentences.some((s) => ASK_OPENERS.test(s) || WAITS_ON_USER.test(s))
+  if (endsAsking(paragraphs.at(-1))) {
+    // Each question in it, and its last sentence whatever that is.
+    const sentences = paragraphs.at(-1).split(/(?<=[.!?])\s+/).filter(unmarked)
+    for (const [n, s] of sentences.entries()) if (endsAsking(s) || n === sentences.length - 1) asks.push({ kind: "question", text: bare(s), list: [] })
+  }
+  for (const paragraph of paragraphs.slice(-2)) {
+    const lines = paragraph.split(/\n+/)
+    lines.forEach((line, n) => {
+      for (const part of line.split(/(?<=[.!?])\s+/)) {
+        const sentence = bare(part)
+        const plain = unmarked(sentence)
+        if (ASK_OPENERS.test(plain)) {
+          // To the end of the sentence, over the line's end: what it asks may go on there.
+          const rest = [line.slice(line.indexOf(part)), ...lines.slice(n + 1)].join(" ")
+          asks.push({ kind: "question", text: bare(rest.split(/(?<=[.!?])\s+/)[0]), list: [] })
+        } else if (WAITS_ON_USER.test(plain.replace(NOT_WAITING, " "))) {
+          const under = /:[\s*_]*$/.test(sentence) ? lines.slice(n + 1) : []
+          const end = under.findIndex((l) => !/^\s*(?:[-*+•]|\d+[.)])\s/.test(l))
+          asks.push({ kind: "waits", text: sentence, list: end < 0 ? under : under.slice(0, end) })
+        }
+      }
+    })
+  }
+  return { asks, text }
+}
+
+/** Whether a reply asks the user something (asksOf). */
+export const asksUser = (reply) => asksOf(reply).asks.length > 0
+
+// --- is what it asks on the board already? -------------------------------------------------------
+
+/** The cards a text names: "#12", "card 12", a quoted "12 yes". Not a bare number, nor "cards 12, 13". */
+const namedIn = (text) => [...new Set([...text.matchAll(/(?<![\w/#&])#(\d{1,6})\b|\bcard #?(\d{1,6})\b|⟦(\d+)⟧/gi)].map((m) => Number(m[1] ?? m[2] ?? m[3])))]
+
+const FILLER = new Set("a an the to of in on for with it its this that these those is are be i you me we my your us should shall want would like do does can could ok okay or and now which what please card go ahead ready so start job one ones only some".split(" "))
+const wordsOf = (text) => String(text ?? "").toLowerCase().replace(MARK, " ").replace(/#\d+\b|\bcard #?\d+\b/g, " ").match(/[\p{L}\p{N}]+/gu)?.filter((w) => !FILLER.has(w)) ?? []
+// What a wait is for, when it says so: "waiting for your OK to drop the table".
+const WAITS_TO = /\byour (?:[\w-]+ )?(?:yes|ok|okay|go|go-ahead|pick|choice|answer|call|decision|approval|confirmation|reply) (?:to|on|for|about|before) (.*)$/i
+
+/**
+ * Whether a question is the one the card asks: every word of it is one of the card's (its title,
+ * question, buttons or project), but for a few that say nothing (FILLER). One word more and it
+ * may ask something else: neither the card's number ("Want me to add the clean-up to #12?") nor
+ * a button's words ("Should I start a job to delete the backups?") are enough.
+ */
+function sameQuestion(text, item) {
+  const labels = (Array.isArray(item.options) ? item.options : []).map((o) => o?.label ?? o)
+  const known = new Set(wordsOf([item.title, item.ask, item.project, ...labels].join(" ")))
+  return wordsOf(text).every((w) => known.has(w))
+}
+
+/**
+ * Whether a reply asks the user something the board doesn't carry yet. An asking sentence is
+ * carried when every card it names is in Waiting with an open question and
+ *   - it says the reply waits ("#12 is waiting for your yes", or a list of such cards under
+ *     "Waiting for your answer:", each line naming one), and what it waits to do, if it says so
+ *     ("your OK to merge #12"), is what the card asks, or
+ *   - it is a question one of those cards asks (sameQuestion). A question that names no card is
+ *     looked up on the only card the reply names.
+ * In doubt it isn't carried: a missed question is worse than one reminder too many.
+ */
+export function asksNew(reply, state) {
+  const { asks, text } = asksOf(reply)
+  const open = new Map(state.items.filter((i) => i.column === "waiting" && String(i.ask ?? "").trim()).map((i) => [i.id, i]))
+  const allOpen = (ids) => ids.length > 0 && ids.every((id) => open.has(id))
+  const carried = ({ kind, text: sentence, list }) => {
+    const named = namedIn(sentence)
+    const to = kind === "waits" && WAITS_TO.exec(sentence)?.[1]
+    if (to && !named.some((id) => open.has(id) && sameQuestion(to, open.get(id)))) return false
+    if (kind === "waits") return list.length ? list.every((l) => allOpen(namedIn(l))) && named.every((id) => open.has(id)) : allOpen(named)
+    if (named.length) return allOpen(named) && named.some((id) => sameQuestion(sentence, open.get(id)))
+    const only = namedIn(text)
+    return only.length === 1 && allOpen(only) && wordsOf(sentence).length > 0 && sameQuestion(sentence, open.get(only[0]))
+  }
+  return asks.some((ask) => !carried(ask))
 }
 
 // --- this turn's Telegram replies, from the session's transcript --------------------------------
@@ -196,9 +280,11 @@ export const TELEGRAM_REPLY = /^mcp__(?:plugin_)?telegram(?:_telegram)?__reply$/
 // Only the transcript's end is read (a long session's file runs to many MB; the hook has 10 s).
 const TRANSCRIPT_TAIL = 4 * 1024 * 1024
 
-// A prompt that starts a turn: the user's (or a channel's) message, not a tool result or a meta line.
+// A message that starts a turn: typed, or from Telegram, a job, the board or a schedule. Those are
+// stored as meta too, but say where they came from (`origin`, `promptSource`); what is added to a
+// running turn (a hook's message, a skill's text, an image's path) says neither.
 const startsTurn = (e) => {
-  if (e.type !== "user" || e.isMeta || e.isSidechain) return false
+  if (e.type !== "user" || (e.isMeta && !e.origin && !e.promptSource) || e.isSidechain) return false
   const content = e.message?.content
   return typeof content === "string" || (Array.isArray(content) && content.some((b) => b?.type === "text"))
 }
@@ -1066,7 +1152,9 @@ export function handle(input, env = process.env, { roleEnv = "JOB_AGENT_ROLE", n
     const pane = env.HERDR_ENV === "1" ? String(env.HERDR_PANE_ID || "") : ""
     // A question without a Waiting card (once a turn).
     // The question may have gone out on Telegram instead: this turn's replies there count too.
-    const asked = !turn || turn.blocked ? "" : asksUser(input.last_assistant_message) ? "reply" : telegramReplies(input.transcript_path).some(asksUser) ? "telegram" : ""
+    // Not a question that a Waiting card it names carries already (asksNew).
+    const isNew = (text) => asksNew(text, state)
+    const asked = !turn || turn.blocked ? "" : isNew(input.last_assistant_message) ? "reply" : telegramReplies(input.transcript_path).some(isNew) ? "telegram" : ""
     if (asked) {
       // Its cards, and any card this pane wrote this turn (`by`): editing another project's card
       // and asking about it is not a question without a card.
