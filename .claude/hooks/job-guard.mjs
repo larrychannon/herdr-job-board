@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// job-guard v16
+// job-guard v17
 // Vendored into a repo's .claude/hooks/ by the `job` skill (`/job init`). Do not edit the copy in
 // a repo: change ~/.claude/skills/job/hooks/job-guard.mjs and re-run `/job init`, which replaces
 // it (`/job init --check` reports an old or edited copy).
@@ -14,7 +14,7 @@
 // Roles come from the env var named by job.json `role_env` (default JOB_AGENT_ROLE):
 //   - deployer: not restricted by anything here.
 //   - coordinator (unset or "coordinator"): the session the user talks to. Inside Herdr
-//     (HERDR_ENV=1) it does not change a job repo: this repo, and any repo set up for jobs
+//     (HERDR_ENV=1, or v17 a Herdr App terminal, see below) it does not change a job repo: this repo, and any repo set up for jobs
 //     (one whose checkout, or main checkout, has .claude/job.json), with all their git
 //     worktrees. In them: no Edit/Write, and no git commit / rebase / cherry-pick / revert /
 //     am / apply, or merge / pull without --ff-only. The repo a git command acts on comes from
@@ -82,6 +82,28 @@
 // shell words like the job scripts' rules: only a command that RUNS ship.mjs with one of those
 // stages counts; a grep, a heredoc, a quoted mention or its `plan` / `ask` / `verify` stages
 // don't. A line the reader can't follow is let through (this rule matches intent, not text).
+//
+// The Herdr App (v17): its terminals live in herdr-core, driven by `hc` (= `herdr-core`) and
+// `herdr-app do`, a second way to do what the TUI's `herdr` does. The rules are the same ones:
+//   - "Inside Herdr" is HERDR_ENV=1 or HC_TERMINAL_ID (which herdr-core sets in every terminal, and
+//     the App sets no HERDR_ENV), so a coordinator in a plain App terminal has its rules too.
+//   - workers and subagents: only what reads passes (`hc ls / get / read / wait / events / schema /
+//     templates`, `hc server status`, `hc machine ls`, `hc file read`, `hc attach --observe`, help
+//     and version; `herdr-app ls / status / commands`). `hc send / keys / interrupt / put / label /
+//     keep / kill / rm` pass only for the own terminal or, for a worker, one in its own job tab (as
+//     `herdr pane close` does), and never to start claude or codex. Anything else is blocked, also
+//     a command or a `herdr-app do` action the guard doesn't know, and one it can't read (`hc $X`).
+//   - the coordinator: no `hc run / exec / connect` and no `herdr-app do` that starts a terminal
+//     (tab.new, terminal.open, or any with argv / task): they carry no job role and no account, so
+//     jobs start with `herdr tab create` and `herdr agent start`, whose rules are above. No `hc
+//     kill`, tab.close, space.close, pane.close or terminal.kill: `herdr tab close` checks the
+//     recorded job tabs. No `hc server stop / restart`, `hc update` or app.update_core: every
+//     terminal hangs on the core. `here:` doesn't lift these.
+//   - inside the App plain `herdr` is the skill's translator (app/herdr), so every `herdr` rule holds
+//     there as it is. Its module run through node by hand is refused: the rules read `herdr`.
+// They are read from the shell words (programs()), so `bash -c 'hc run …'`, a heredoc fed to a
+// shell and `X=hc; $X run` count, which the `herdr` patterns below don't see; a script file is not
+// opened, for either. A line that can't be read is judged by a pattern that blocks when in doubt.
 //
 // Accounts (v7): the coordinator, inside Herdr, starts jobs only on its own Claude account, the
 // CLAUDE_CONFIG_DIR it runs with (unset: ~/.claude). A coordinator folder's ./start sets that
@@ -176,7 +198,7 @@ import { homedir, tmpdir } from "node:os"
 import { basename, dirname, join, resolve, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-export const VERSION = 16
+export const VERSION = 17
 export const DEFAULT_ROLE_ENV = "JOB_AGENT_ROLE"
 export const JOB_TABS_FILE = "job-tabs.json"
 const HOOK = ".claude/hooks/job-guard.mjs"
@@ -1546,6 +1568,154 @@ const WORKER_RULES = [
     String.raw`(?!\s+\S+\s+\d+\s+plan(?![\w-]))`,
   ),
 ]
+// ---- the Herdr App's commands (v17) ------------------------------------------------------------
+
+/** True in a terminal of the Herdr App: herdr-core names it in HC_TERMINAL_ID; a TUI pane says TERM_PROGRAM=herdr. */
+export const inHerdrApp = (env) => Boolean(env.HC_TERMINAL_ID) && env.TERM_PROGRAM !== "herdr"
+/** True inside Herdr: a TUI pane or an App terminal. */
+export const insideHerdr = (env) => env.HERDR_ENV === "1" || inHerdrApp(env)
+/** This session's own pane. In the App the terminal's own id wins: a core started from a TUI pane hands that pane's HERDR_PANE_ID on. */
+const ownPane = (env) => (inHerdrApp(env) ? env.HC_TERMINAL_ID : env.HERDR_PANE_ID) || ""
+
+const TRANSLATOR = "herdr-over-hc.mjs"
+const APP_NAMES = ["hc", "herdr-core", "herdr-app"]
+const APP_HELP = new Set(["-h", "--help", "-V", "--version", "--licenses", "--skill", "help"])
+const HC_READS = new Set(["ls", "get", "read", "wait", "events", "schema", "templates", "server status", "machine ls", "file read"])
+// They act on one terminal: open to a worker on its own ones.
+const HC_ON_TERMINAL = new Set(["send", "keys", "interrupt", "put", "label", "keep", "kill", "rm"])
+const HC_GROUPS = new Set(["server", "machine", "file"])
+const HC_TARGET_VALUES = new Set(["--timeout", "--if"])
+const APP_READS = new Set(["ls", "status", "commands"])
+const STARTS_AGENT = /^\s*(?:\w+=\S*\s+)*(?:\S*\/)?(?:claude|codex)(?![\w-])/
+// What the coordinator does through `herdr` instead, or leaves to the user.
+const COORDINATOR_HC = {
+  run: "start", exec: "start", connect: "start", kill: "close", "server stop": "core", "server restart": "core", update: "core", serve: "core", hold: "core",
+}
+const COORDINATOR_APP_DO = {
+  "terminal.open": "start", "tab.close": "close", "space.close": "close", "pane.close": "close", "terminal.kill": "close", "app.update_core": "core",
+}
+const APP_INSTEAD = {
+  start: "It starts a terminal with no job role and no account, which the rules can't check: use `herdr tab create` and `herdr agent start` (the job skill does)",
+  close: "Close a finished job's tab with `herdr tab close <recorded id>`, which checks it is a job's",
+  core: "Every terminal hangs on the core, so stopping, restarting or updating it is the user's",
+  unread: "The hook can't read which command it is: write it out",
+  translator: "Run it by its name, `herdr`, so the rules can read it",
+}
+// For a line the reader can't follow: any App command but one that only reads.
+const APP_AT = String.raw`(?:^|[\s;&|("'\x60/])`
+const APP_FALLBACK = {
+  restricted: new RegExp(
+    String.raw`${APP_AT}(?:(?:hc|herdr-core)\s+(?!(?:--json\s+)?(?:ls|get|read|wait|events|schema|templates|server\s+status|machine\s+ls|file\s+read)(?![\w-]))|herdr-app\s+(?!(?:ls|status|commands)(?![\w-]))|herdr-over-hc\.mjs)`,
+  ),
+  coordinator: new RegExp(
+    String.raw`${APP_AT}(?:(?:hc|herdr-core)\s+(?:--json\s+)?(?:run|exec|connect|kill|update|serve|hold|server\s+(?:stop|restart))(?![\w-])|herdr-app\s+do\s+(?:tab\.(?:new|close)|terminal\.(?:open|kill)|space\.close|pane\.close|app\.update_core)(?![\w-])|herdr-over-hc\.mjs)`,
+  ),
+}
+
+/**
+ * The App commands a line runs: [{ app: "hc" | "herdr-app" | "translator", verb, args }], `verb` with
+ * its second word for hc's groups (`server stop`) and the action for `herdr-app do`, null when the
+ * hook can't read it; `args` the words after it, their variables filled in where known. Throws when
+ * the line can't be read.
+ */
+export function appCommands(command, env = process.env) {
+  const out = []
+  for (const run of programs(command, env)) {
+    // A program word of wildcards only (`*** Add File: …`, a patch read as shell text) names nothing.
+    if (!/\w/.test(run.words[0]?.text ?? "")) continue
+    if (scriptArgs(run, TRANSLATOR, env) !== null) {
+      out.push({ app: "translator", verb: "", args: [] })
+      continue
+    }
+    const name = APP_NAMES.find((n) => namesScript(run.words[0], n, run.vars, env))
+    if (!name) continue
+    const value = (w) => {
+      // The ids herdr-core and the translator set are known; any other variable of the env isn't read.
+      const text = w.text.replace(/\$\{?(HC_TERMINAL_ID|HERDR_PANE_ID)\}?(?!\w)/g, (whole, id) => (run.vars.has(id) ? whole : env[id] || whole))
+      return expand(text, run.vars, env) ?? text
+    }
+    const words = run.words.slice(1).map(value)
+    const unread = (text) => text !== undefined && /[$\x60]/.test(text)
+    let k = 0
+    while (words[k]?.startsWith("-") && !APP_HELP.has(words[k])) k++
+    let verb = words[k++] ?? ""
+    const app = name === "herdr-app" ? name : "hc"
+    let bad = unread(verb)
+    if (app === "hc" ? HC_GROUPS.has(verb) : verb === "do") {
+      while (words[k]?.startsWith("-") && !APP_HELP.has(words[k])) k++
+      const second = words[k++] ?? ""
+      bad ||= unread(second)
+      verb = APP_HELP.has(second) ? second : `${verb} ${second}`.trim()
+    } else if (APP_HELP.has(words[k])) verb = words[k] // `hc run --help`
+    out.push({ app, verb: bad ? null : verb, args: words.slice(k) })
+  }
+  return out
+}
+
+const appName = ({ app, verb }) => (app === "translator" ? TRANSLATOR : `${app} ${verb ?? "…"}`.trim())
+
+/** The coordinator's App commands that go through `herdr` instead, or are the user's. The block message, or null. */
+function coordinatorAppDecision(command, env) {
+  const block = (what, why) => `Blocked by ${HOOK}: \`${what}\` in the coordinator. ${APP_INSTEAD[why]}.`
+  let runs
+  try {
+    runs = appCommands(command, env)
+  } catch {
+    return APP_FALLBACK.coordinator.test(command) ? block("a Herdr App command", "unread") : null
+  }
+  for (const run of runs) {
+    let why = null
+    if (run.app === "translator") why = "translator"
+    else if (run.verb === null) why = "unread"
+    else if (run.app === "hc") why = Object.hasOwn(COORDINATOR_HC, run.verb) ? COORDINATOR_HC[run.verb] : null
+    else if (run.verb.startsWith("do ")) {
+      const action = run.verb.slice(3)
+      const given = run.args.join(" ")
+      // A program to run, as a flag or in the JSON object; a new tab holding only a mod (a panel) is fine.
+      const starts = /(?:^|\s)--(?:argv|task)(?![\w-])|["']?(?:argv|task)["']?\s*:/.test(given)
+      const mod = /(?:^|\s)--mod(?![\w-])|["']?mod["']?\s*:/.test(given)
+      why = Object.hasOwn(COORDINATOR_APP_DO, action) ? COORDINATOR_APP_DO[action] : starts || (action === "tab.new" && !mod) ? "start" : null
+    }
+    if (why) return block(appName(run), why)
+  }
+  return null
+}
+
+/** A worker's or subagent's App commands: reading, and acting on its own terminals. The block message, or null. */
+function restrictedAppDecision(command, env, worker, who, deps) {
+  const block = (what, why) =>
+    `Blocked by ${HOOK}: \`${what}\`: ${why}, ${noJobsFor(who)} To look, \`hc ls\`, \`hc get\` and \`hc read\` are fine.`
+  let runs
+  try {
+    runs = appCommands(command, env)
+  } catch {
+    return APP_FALLBACK.restricted.test(command) ? block("a Herdr App command", "the hook can't read the line") : null
+  }
+  for (const run of runs) {
+    const { app, verb, args } = run
+    if (app === "translator") return block(appName(run), "run it by its name, `herdr`")
+    if (verb === null) return block(appName(run), "the hook can't read which command it is")
+    if (APP_HELP.has(verb)) continue
+    if (app === "herdr-app" ? APP_READS.has(verb) : HC_READS.has(verb)) continue
+    if (app === "hc" && verb === "attach" && args.includes("--observe")) continue
+    if (app === "hc" && HC_ON_TERMINAL.has(verb)) {
+      const rest = []
+      for (let i = 0; i < args.length; i++) {
+        if (rest.length === 0 && HC_TARGET_VALUES.has(args[i])) i++
+        else if (rest.length > 0 || !args[i].startsWith("-")) rest.push(args[i])
+      }
+      const [target = "", ...text] = rest
+      if (verb === "send" && STARTS_AGENT.test(text.filter((t) => !t.startsWith("--")).join(" "))) return block(appName(run), "starting claude or codex in a terminal is the coordinator's")
+      const own = target !== "" && target === ownPane(env)
+      const paneTab = deps.paneTab ?? ((pane) => paneTabOf(pane, env))
+      if (own || (worker && /^[\w./-]+$/.test(target) && env.HERDR_TAB_ID && paneTab(target) === env.HERDR_TAB_ID)) continue
+      return block(`${appName(run)} ${target || "(no terminal)"}`, `it acts on a terminal that isn't ${worker ? "in this job's tab" : "its own"}`)
+    }
+    return block(appName(run), "in the Herdr App that is the coordinator's or the user's")
+  }
+  return null
+}
+
 // ---- inline scripts in a job's pane (v15) ------------------------------------------------------
 // A script written inside a shell command (a heredoc piped into node, a long `python -c`) stops on
 // Claude Code's permission prompt, and a job's tab may have nobody watching: the job sat there
@@ -1662,7 +1832,7 @@ const SPLIT_VALUE_OPTIONS = new Set(["--pane", "--direction", "--ratio", "--cwd"
 export function foreignSplit(command, env) {
   const own = (word) => {
     const id = word.replace(/["']/g, "")
-    return id === "$HERDR_PANE_ID" || id === "${HERDR_PANE_ID}" || (Boolean(env.HERDR_PANE_ID) && id === env.HERDR_PANE_ID)
+    return id === "$HERDR_PANE_ID" || id === "${HERDR_PANE_ID}" || (Boolean(ownPane(env)) && id === ownPane(env))
   }
   for (const match of command.matchAll(PANE_SPLIT)) {
     const words = match.groups.args.match(WORDS) ?? []
@@ -1712,7 +1882,7 @@ export function closeTargets(command, env) {
       const word = raw.replace(/^"([^"]*)"$|^'([^']*)'$/, (_, double, single) => double ?? single)
       const variable = HERDR_ID_VAR.exec(word)?.[1]
       let id = null
-      if (raw === "--current") id = match.groups.kind === "pane" ? env.HERDR_PANE_ID || null : null
+      if (raw === "--current") id = match.groups.kind === "pane" ? ownPane(env) || null : null
       else if (variable) id = env[variable] || null
       else if (word && !/[$`"'\\(){}*?[\]\s]/.test(word)) id = word
       closes.push({ kind: match.groups.kind, raw: raw || "(no id)", id })
@@ -1836,11 +2006,15 @@ function optionValue(words, name) {
 /**
  * The processes running in a Herdr pane: [{ pid, name, dir }], `dir` being their
  * CLAUDE_CONFIG_DIR (null when unset), read from each process's environment (HERDR_PANE_ID
- * marks the pane): /proc/<pid>/environ on Linux, `ps -E` on macOS (which shows nothing for a
+ * marks the pane; in the App HC_TERMINAL_ID with this core's HC_TERMINAL_SOCKET, as `t4` exists in
+ * every core): /proc/<pid>/environ on Linux, `ps -E` on macOS (which shows nothing for a
  * system binary such as /bin/zsh). Only processes whose environment could be read.
  */
 export function paneProcesses(paneId, env = process.env) {
   const out = []
+  const marks = inHerdrApp(env)
+    ? [`HC_TERMINAL_ID=${paneId}`, ...(env.HC_TERMINAL_SOCKET ? [`HC_TERMINAL_SOCKET=${env.HC_TERMINAL_SOCKET}`] : [])]
+    : [`HERDR_PANE_ID=${paneId}`]
   if (existsSync("/proc/self/environ")) {
     let pids = []
     try {
@@ -1851,7 +2025,7 @@ export function paneProcesses(paneId, env = process.env) {
     for (const pid of pids) {
       try {
         const vars = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0")
-        if (!vars.includes(`HERDR_PANE_ID=${paneId}`)) continue
+        if (!marks.every((mark) => vars.includes(mark))) continue
         const dir = vars.find((v) => v.startsWith("CLAUDE_CONFIG_DIR="))?.slice("CLAUDE_CONFIG_DIR=".length) || null
         out.push({ pid: Number(pid), name: readFileSync(`/proc/${pid}/comm`, "utf8").trim(), dir })
       } catch {
@@ -1866,7 +2040,7 @@ export function paneProcesses(paneId, env = process.env) {
     const match = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(line)
     if (!match) continue
     const words = match[3].split(" ")
-    if (!words.includes(`HERDR_PANE_ID=${paneId}`)) continue
+    if (!marks.every((mark) => words.includes(mark))) continue
     const dir = words.find((w) => w.startsWith("CLAUDE_CONFIG_DIR="))?.slice("CLAUDE_CONFIG_DIR=".length) || null
     out.push({ pid: Number(match[1]), name: basename(match[2]).replace(/^-/, ""), dir })
   }
@@ -1950,7 +2124,7 @@ function restrictedCloseDecision(command, env, worker, who, deps) {
         "The coordinator closes a job's tab when the job is over; say in your report if yours can go."
       )
     }
-    if (id !== null && id === env.HERDR_PANE_ID) continue
+    if (id !== null && id === ownPane(env)) continue
     const paneTab = deps.paneTab ?? ((pane) => paneTabOf(pane, env))
     if (worker && id !== null && env.HERDR_TAB_ID && paneTab(id) === env.HERDR_TAB_ID) continue
     return (
@@ -2293,11 +2467,12 @@ export function decide(input, env, deps = {}) {
   const subagent = input.agent_type ? String(input.agent_type) : ""
   const coordinator = role === "" || role === "coordinator"
 
-  if (coordinator && env.HERDR_ENV === "1") {
+  if (coordinator && insideHerdr(env)) {
     // Before the `here:` override, which is about repo changes, not tabs or accounts.
     if (!subagent && input.tool_name === "Bash") {
       const command = String(input.tool_input?.command ?? "")
-      const close = coordinatorCloseDecision(command, env, input, deps) ?? accountDecision(command, env, input, deps)
+      const close =
+        coordinatorCloseDecision(command, env, input, deps) ?? accountDecision(command, env, input, deps) ?? coordinatorAppDecision(command, env)
       if (close) return close
       if (shipChained(command, env)) {
         return `Blocked by ${HOOK}: ${SHIP_ALONE}. Run the ship.mjs command as a command of its own (nothing before or after it: no other command, pipe, redirect or cd), then do the rest in a separate call. On a block, retry the bare command once before asking the user.`
@@ -2334,7 +2509,7 @@ export function decide(input, env, deps = {}) {
   if (BOARD_NOT_RUN.re.test(command)) {
     return `Blocked by ${HOOK}: only the coordinator marks a press it couldn't run (not-run), and this is ${who}. Say in your job report what you couldn't do.`
   }
-  const close = restrictedCloseDecision(command, env, !coordinator, who, deps)
+  const close = restrictedCloseDecision(command, env, !coordinator, who, deps) ?? restrictedAppDecision(command, env, !coordinator, who, deps)
   if (close) return close
   const split = foreignSplit(command, env)
   if (split) {
